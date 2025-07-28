@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>观昂昂 · 佛系短视频</title>
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: black;
+      overflow: hidden;
+      font-family: sans-serif;
+    }
+    .video-container {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+    }
+    video {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .overlay {
+      position: absolute;
+      bottom: 60px;
+      left: 20px;
+      color: white;
+      z-index: 2;
+    }
+    .buttons {
+      position: absolute;
+      right: 20px;
+      bottom: 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      z-index: 2;
+    }
+    .buttons button {
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: white;
+      font-size: 20px;
+      padding: 10px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    .caption {
+      font-size: 18px;
+      background: rgba(0,0,0,0.4);
+      padding: 5px 10px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="video-container" id="videoFeed">
+    <video autoplay muted loop playsinline id="currentVideo">
+      <source src="https://cdn.pixabay.com/vimeo/886503480/mountain-183041.mp4?width=640&hash=553f10190b148b59a1fd28db02e901f01c703a3d" type="video/mp4">
+      您的浏览器不支持视频播放。
+    </video>
+    <div class="overlay">
+      <div class="caption">🌄 清晨禅意 · 愿你安宁</div>
+    </div>
+    <div class="buttons">
+      <button onclick="like()">❤️</button>
+      <button onclick="comment()">💬</button>
+      <button onclick="share()">🔗</button>
+    </div>
+  </div>
+
+  <script>
+    const videos = [
+      {
+        src: "https://cdn.pixabay.com/vimeo/886503480/mountain-183041.mp4?width=640&hash=553f10190b148b59a1fd28db02e901f01c703a3d",
+        caption: "🌄 清晨禅意 · 愿你安宁"
+      },
+      {
+        src: "https://cdn.pixabay.com/vimeo/891146658/monk-185345.mp4?width=640&hash=9c62305e0d37dd1f1ac77e44fd716f9c4d3b1424",
+        caption: "🧘‍♂️ 禅修一刻 · 心静自清"
+      },
+      {
+        src: "https://cdn.pixabay.com/vimeo/901999793/lotus-188167.mp4?width=640&hash=161cbeb8a2858944432ae18f2c369d205c0d5a4e",
+        caption: "🌸 一花一世界 · 愿如莲净"
+      }
+    ];
+
+    let currentIndex = 0;
+    const video = document.getElementById("currentVideo");
+    const caption = document.querySelector(".caption");
+
+    document.body.addEventListener("touchstart", handleTouchStart, false);
+    document.body.addEventListener("touchend", handleTouchEnd, false);
+    let startY = 0;
+
+    function handleTouchStart(e) {
+      startY = e.changedTouches[0].screenY;
+    }
+
+    function handleTouchEnd(e) {
+      const endY = e.changedTouches[0].screenY;
+      if (startY - endY > 50) {
+        nextVideo();
+      }
+    }
+
+    function nextVideo() {
+      currentIndex = (currentIndex + 1) % videos.length;
+      video.src = videos[currentIndex].src;
+      caption.textContent = videos[currentIndex].caption;
+      video.play();
+    }
+
+    function like() {
+      alert("已点赞！功德+1");
+    }
+
+    function comment() {
+      const msg = prompt("留下你的祝福：");
+      if (msg) alert("🙏 已记录：“" + msg + "”");
+    }
+
+    function share() {
+      alert("🔗 分享功能开发中...");
+    }
+  </script>
+</body>
+</html>
