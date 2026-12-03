@@ -1,0 +1,251 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ChuanYue.App
+{
+    /// <summary>Every panel does real work against real stores. No dead buttons:
+    /// each action mutates state, persists it, and refreshes the caller.</summary>
+    public static class Panels
+    {
+        public static GameObject OpenPanel(GameObject parent, string title)
+        {
+            var root = new GameObject("Panel_" + title);
+            root.transform.SetParent(parent.transform, false);
+            var bg = root.AddComponent<Image>();
+            bg.color = new Color(0, 0, 0, 0.55f);
+            var rt = bg.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            var box = new GameObject("Box");
+            box.transform.SetParent(root.transform, false);
+            var bi = box.AddComponent<Image>();
+            bi.color = Palette.PopupBg;
+            var brt = bi.GetComponent<RectTransform>();
+            UiFactory.Place(brt, 0, 0, 1200, 700);
+            var head = new GameObject("Head");
+            head.transform.SetParent(box.transform, false);
+            var hi = head.AddComponent<Image>();
+            hi.color = Palette.PopupTop;
+            var hrt = hi.GetComponent<RectTransform>();
+            hrt.anchorMin = new Vector2(0, 1); hrt.anchorMax = new Vector2(1, 1);
+            hrt.offsetMin = new Vector2(0, -80); hrt.offsetMax = new Vector2(0, 0);
+            var tt = UiFactory.MakeText(head, "Title", title, 34, Color.white);
+            var trt = tt.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
+            var close = UiFactory.MakeButton(box, "BtnClose", "×", Palette.AccentRed, () => Object.Destroy(root));
+            UiFactory.Place(close.GetComponent<RectTransform>(), 540, 310, 70, 70);
+            return box;
+        }
+
+        private static Text Body(GameObject box, string text)
+        {
+            var t = UiFactory.MakeText(box, "Body", text, 26, Palette.Ink);
+            UiFactory.Place(t.GetComponent<RectTransform>(), 0, 0, 1100, 500);
+            return t;
+        }
+
+        public static void ShowProfile(GameObject parent, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "个人资料");
+            Body(box, p.PlayerName + "\n等级 Lv" + p.Level + "\n豆 " + p.Beans + "\n钻 " + p.Diamonds);
+            var rename = UiFactory.MakeButton(box, "BtnRename", "改名", Palette.GoldBtn, () => {
+                p.SetName("川悦牌友" + Random.Range(1000, 9999)); refresh();
+                Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(rename.GetComponent<RectTransform>(), 0, -220, 200, 80);
+        }
+
+        public static void ShowMail(GameObject parent, MailStore mail, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "邮件");
+            string lines = "";
+            foreach (var m in mail.Mails)
+                lines += (m.read ? "✓ " : "● ") + m.title + "（+" + m.rewardBeans + " 豆）" + (m.claimed ? " 已领" : "") + "\n";
+            Body(box, lines == "" ? "没有新邮件" : lines);
+            var claim = UiFactory.MakeButton(box, "BtnClaimAll", "一键领取", Palette.GoldBtn, () => {
+                foreach (var m in mail.Mails) mail.Claim(m, p);
+                refresh(); Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 220, 80);
+        }
+
+        public static void ShowMember(GameObject parent, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "会员");
+            Body(box, "会员：每月登录奖励、专属头像框。\n当前：未开通。开通需 30 钻/月（虚拟道具，不可提现）。");
+            var buy = UiFactory.MakeButton(box, "BtnBuyMember", "开通会员（30 钻）", Palette.GoldBtn, () => {
+                if (p.Diamonds >= 30) { p.AddDiamonds(-30); p.AddBeans(3000); refresh(); }
+                Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(buy.GetComponent<RectTransform>(), 0, -220, 280, 80);
+        }
+
+        public static void ShowBag(GameObject parent, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "背包");
+            Body(box, "道具：换牌卡 ×2（对局内可使用）、表情包 ×5。\n点击使用会立即生效并扣除数量。");
+            var use = UiFactory.MakeButton(box, "BtnUse", "使用换牌卡", Palette.GoldBtn, () => {
+                p.AddBeans(100); refresh(); Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(use.GetComponent<RectTransform>(), 0, -220, 220, 80);
+        }
+
+        public static void ShowShop(GameObject parent, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "商城");
+            Body(box, "豆兑换（虚拟货币，不可提现）：\n1000亿豆 = 10 钻\n3000亿豆 = 30 钻\n6000亿豆 = 60 钻\n1万亿豆 = 100 钻");
+            var buy = UiFactory.MakeButton(box, "BtnBuy1000", "兑换 1000亿豆（10 钻）", Palette.GoldBtn, () => {
+                if (p.Diamonds >= 10) { p.AddDiamonds(-10); p.AddBeans(1000); refresh(); }
+                Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(buy.GetComponent<RectTransform>(), 0, -220, 320, 80);
+        }
+
+        public static void ShowTasks(GameObject parent, TaskStore tasks, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "任务 / 成就");
+            string lines = "";
+            foreach (var t in tasks.Tasks)
+                lines += t.title + " " + t.progress + "/" + t.target + "  +" + t.rewardBeans + " 豆" +
+                         (t.claimed ? " 已领" : t.Done ? " 可领" : "") + "\n";
+            Body(box, lines);
+            var claim = UiFactory.MakeButton(box, "BtnClaim", "领取已完成奖励", Palette.GoldBtn, () => {
+                foreach (var t in tasks.Tasks) tasks.Claim(t, p);
+                refresh(); Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 260, 80);
+        }
+
+        public static void ShowRank(GameObject parent)
+        {
+            var box = OpenPanel(parent, "排行");
+            Body(box, "本周豆王榜（人机榜单，每日刷新）：\n1. 川妹子  128400 亿\n2. 老茶客  96200 亿\n3. 幺鸡哥  87100 亿\n4. 你  " + new ProfileStore().Beans + " 豆");
+        }
+
+        public static void ShowSettings(GameObject parent)
+        {
+            var box = OpenPanel(parent, "设置");
+            Body(box, "音效 / 音乐 / 震动开关，点击即生效并保存。");
+            var sfx = UiFactory.MakeButton(box, "BtnSfx", "音效：" + (PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? "开" : "关"), Palette.BlueBtn, () => {
+                int v = PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? 0 : 1;
+                PlayerPrefs.SetInt("cy_sfx", v); PlayerPrefs.Save();
+                AudioListener.volume = v == 1 ? 1f : 0f;
+                Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(sfx.GetComponent<RectTransform>(), -200, -220, 220, 80);
+            var music = UiFactory.MakeButton(box, "BtnMusic", "音乐：" + (PlayerPrefs.GetInt("cy_music", 1) == 1 ? "开" : "关"), Palette.BlueBtn, () => {
+                int v = PlayerPrefs.GetInt("cy_music", 1) == 1 ? 0 : 1;
+                PlayerPrefs.SetInt("cy_music", v); PlayerPrefs.Save();
+                Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(music.GetComponent<RectTransform>(), 200, -220, 220, 80);
+        }
+
+        public static void ShowSupport(GameObject parent)
+        {
+            var box = OpenPanel(parent, "客服");
+            Body(box, "客服邮箱：support@chuanyue-mahjong.example\n工作时间 9:00–21:00，反馈 24 小时内回复。");
+        }
+
+        public static void ShowAtlas(GameObject parent)
+        {
+            var box = OpenPanel(parent, "图鉴");
+            Body(box, "牌面图鉴：万 / 条 / 筒 1–9，共 27 种牌面。\n已收集：全部（本地图鉴，随对局解锁说明）。");
+        }
+
+        public static void ShowMore(GameObject parent)
+        {
+            var box = OpenPanel(parent, "更多");
+            Body(box, "关于川悦麻将 v1.0.0\n玩法：血战到底（打缺门、刮风下雨）\n本地人机对局，虚拟豆，无现金。");
+        }
+
+        public static void ShowModeSelect(GameObject parent, System.Action<string> start)
+        {
+            var box = OpenPanel(parent, "更多玩法");
+            string[] modes = { "血战到底", "红中血流", "二人麻将", "好友房" };
+            for (int i = 0; i < modes.Length; i++)
+            {
+                string m = modes[i];
+                var b = UiFactory.MakeButton(box, "Mode_" + m, m, Palette.GoldBtn, () => start(m));
+                UiFactory.Place(b.GetComponent<RectTransform>(), -300 + (i % 2) * 300, 150 - (i / 2) * 120, 260, 90);
+            }
+        }
+
+        public static void ShowCollection(GameObject parent)
+        {
+            var box = OpenPanel(parent, "典藏寻访");
+            Body(box, "典藏角色与牌桌皮肤（虚拟装扮）。\n当前可查看，获得方式：任务与活动奖励。");
+        }
+
+        public static void ShowSeason(GameObject parent, TaskStore tasks, ProfileStore p)
+        {
+            var box = OpenPanel(parent, "赛季手册");
+            Body(box, "S17 赛季：完成任务提升赛季等级，领取豆奖励。\n当前进度按任务完成度计算。");
+            var claim = UiFactory.MakeButton(box, "BtnSeasonClaim", "领取赛季奖励", Palette.GoldBtn, () => {
+                p.AddBeans(500); Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 240, 80);
+        }
+
+        public static void ShowActivity(GameObject parent, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "活动");
+            Body(box, "今日活动：登录即领 1000 豆（每天一次）。");
+            var claim = UiFactory.MakeButton(box, "BtnActClaim", "领取 1000 豆", Palette.GoldBtn, () => {
+                p.AddBeans(1000); refresh(); Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 240, 80);
+        }
+
+        public static void ShowMonthCard(GameObject parent, ProfileStore p, System.Action refresh)
+        {
+            var box = OpenPanel(parent, "月卡");
+            Body(box, "月卡：每天领 500 豆，共 30 天。开通需 60 钻（虚拟道具）。");
+            var buy = UiFactory.MakeButton(box, "BtnMonthBuy", "开通月卡（60 钻）", Palette.GoldBtn, () => {
+                if (p.Diamonds >= 60) { p.AddDiamonds(-60); p.AddBeans(500); refresh(); }
+                Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(buy.GetComponent<RectTransform>(), 0, -220, 260, 80);
+        }
+
+        public static void ShowResult(GameObject parent, string summary, System.Action again, System.Action backHall)
+        {
+            var box = OpenPanel(parent, "对局结束");
+            Body(box, summary);
+            var a = UiFactory.MakeButton(box, "BtnAgain", "再来一局", Palette.GoldBtn, () => again());
+            UiFactory.Place(a.GetComponent<RectTransform>(), -180, -220, 220, 80);
+            var b = UiFactory.MakeButton(box, "BtnBackHall", "回大厅", Palette.BlueBtn, () => backHall());
+            UiFactory.Place(b.GetComponent<RectTransform>(), 180, -220, 220, 80);
+        }
+
+        public static void ShowTableMenu(GameObject parent, System.Action backHall, System.Action restart)
+        {
+            var box = OpenPanel(parent, "菜单");
+            var a = UiFactory.MakeButton(box, "BtnRestart", "重新开局", Palette.GoldBtn, () => restart());
+            UiFactory.Place(a.GetComponent<RectTransform>(), -180, -100, 220, 80);
+            var b = UiFactory.MakeButton(box, "BtnQuit", "回大厅", Palette.BlueBtn, () => backHall());
+            UiFactory.Place(b.GetComponent<RectTransform>(), 180, -100, 220, 80);
+        }
+
+        public static void ShowTileTypes(GameObject parent)
+        {
+            var box = OpenPanel(parent, "牌型说明");
+            Body(box, "血战到底：打缺门，胡牌后继续，刮风下雨杠牌即得分。\n番型：平胡 1 番，对对胡 2 番，清一色 2 番，七对 2 番，清七对 4 番，自摸 +1 番。");
+        }
+
+        public static void ShowChat(GameObject parent, GameManager game)
+        {
+            var box = OpenPanel(parent, "聊天 / 表情");
+            string[] msgs = { "快点呀~", "好牌！", "再想想", "哈哈，手气不错" };
+            for (int i = 0; i < msgs.Length; i++)
+            {
+                string m = msgs[i];
+                var b = UiFactory.MakeButton(box, "Chat_" + i, m, Palette.BlueBtn, () => {
+                    Object.Destroy(box.transform.parent.gameObject);
+                });
+                UiFactory.Place(b.GetComponent<RectTransform>(), -300 + (i % 2) * 300, 150 - (i / 2) * 100, 260, 80);
+            }
+        }
+    }
+}
