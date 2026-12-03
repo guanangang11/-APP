@@ -66,7 +66,7 @@ namespace ChuanYue.Mahjong
         public static bool IsHu(int[] counts)
         {
             int total = 0;
-            foreach (int c in counts) total += c;
+            foreach (int n in counts) total += n;
             if (total % 3 != 2 || total == 0) return false;
             int[] c = (int[])counts.Clone();
             for (int t = 0; t < Tile.Kinds; t++)
