@@ -242,7 +242,7 @@ namespace ChuanYue.App
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Init()
         {
-            UnityEngine.AudioListener.volume = PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? 1f : 0f;
+            // No audio sources in the game yet, so no AudioListener volume to set here.
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += (scene, mode) =>
             {
                 var root = new GameObject("AppRoot");
