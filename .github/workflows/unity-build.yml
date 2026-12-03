@@ -35,19 +35,26 @@ jobs:
 
       - name: Activate Unity license
         run: |
+          set +e
           /opt/unity/Editor/Unity -batchmode -nographics -quit \
             -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" \
-            -logFile /tmp/activate.log
-          tail -20 /tmp/activate.log
+            -logFile "$GITHUB_WORKSPACE/activate.log"
+          code=$?
+          echo "--- activate.log (exit $code) ---"
+          cat "$GITHUB_WORKSPACE/activate.log" || echo "(no activate.log)"
+          exit $code
 
       - name: Build Android APK
         run: |
+          set +e
           /opt/unity/Editor/Unity -batchmode -nographics -quit \
             -projectPath "$GITHUB_WORKSPACE" \
             -executeMethod BuildScript.BuildAndroid \
-            -logFile /tmp/build.log
-          echo "--- build log tail ---"
-          tail -30 /tmp/build.log
+            -logFile "$GITHUB_WORKSPACE/build.log"
+          code=$?
+          echo "--- build.log tail (exit $code) ---"
+          tail -60 "$GITHUB_WORKSPACE/build.log" || echo "(no build.log)"
+          exit $code
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
