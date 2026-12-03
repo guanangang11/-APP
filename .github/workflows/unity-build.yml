@@ -1,89 +1,64 @@
 name: Unity Build
+
+# 不用 game-ci 的激活流程：Personal 许可没有 .ulf 也没有序列号，
+# 改用编辑器自身的账号密码激活（Unity 2022.3 的 entitlement 流程）。
+# 构建在 unityci/editor 容器里直接调编辑器完成。
+# 需要的 secrets（Settings -> Secrets and variables -> Actions）：
+#   UNITY_EMAIL、UNITY_PASSWORD（Unity 账号邮箱和密码）
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
-env:
-  UNITY_VERSION: 2022.3.38f1
+
 jobs:
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
+    container:
+      image: unityci/editor:ubuntu-2022.3.38f1-android-4
+    env:
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
     steps:
-      - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: false
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: true
-          swap-storage: true
       - name: Checkout
         uses: actions/checkout@v4
         with:
           lfs: true
-      - name: Cache Unity Library
+
+      - name: Cache Library
         uses: actions/cache@v4
         with:
           path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Library-2022.3.38f1-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
-            Library-Android-
+            Library-2022.3.38f1-Android-
+
+      - name: Activate Unity license
+        run: |
+          /opt/unity/Editor/Unity -batchmode -nographics -quit \
+            -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" \
+            -logFile /tmp/activate.log
+          tail -20 /tmp/activate.log
+
       - name: Build Android APK
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          unityVersion: ${{ env.UNITY_VERSION }}
-          targetPlatform: Android
-          buildName: ChuanYueMahjong
-          androidExportType: androidPackage
-          versioning: Custom
-          version: 1.0.0
-          androidVersionCode: 1
+        run: |
+          /opt/unity/Editor/Unity -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -executeMethod BuildScript.BuildAndroid \
+            -logFile /tmp/build.log
+          echo "--- build log tail ---"
+          tail -30 /tmp/build.log
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ChuanYueMahjong-Android-APK
-          path: build/Android
+          name: chuanyue-mahjong-apk
+          path: build/Android/chuanyue-mahjong.apk
+          if-no-files-found: error
           retention-days: 14
-  build-ios:
-    name: Build iOS Xcode project (manual only)
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          lfs: true
-      - name: Cache Unity Library
-        uses: actions/cache@v4
-        with:
-          path: Library
-          key: Library-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: |
-            Library-iOS-
-      - name: Build iOS Xcode project
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          unityVersion: ${{ env.UNITY_VERSION }}
-          targetPlatform: iOS
-          buildName: ChuanYueMahjong
-          versioning: Custom
-          version: 1.0.0
-      - name: Upload Xcode project
-        uses: actions/upload-artifact@v4
-        with:
-          name: ChuanYueMahjong-iOS-Xcode
-          path: build/iOS
-          retention-days: 14
+
+      - name: Return license
+        if: always()
+        continue-on-error: true
+        run: |
+          /opt/unity/Editor/Unity -batchmode -nographics -quit -returnLicense -logFile /tmp/return.log || true
