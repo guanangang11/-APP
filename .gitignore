@@ -1,0 +1,44 @@
+# Unity .gitignore — 只提交工程源码, 不提交生成物
+# (Library/、Temp/、Logs/ 都是本机/CI 构建时自动生成的, 提交了又大又没用,
+#  还会在不同机器上冲突。)
+
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Aa]ssetStoreTools/
+
+# 构建产物 (CI 产物在 Actions 里下载, 不进仓库)
+/build/
+*.apk
+*.aab
+*.ipa
+*.app
+
+# Unity 自动生成的 IDE 文件
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.vscode/
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# 注意: Docs/ConceptArt/ 里的效果图是美术参考, 有意保留在仓库里, 不忽略。
