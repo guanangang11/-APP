@@ -47,7 +47,7 @@ namespace ChuanYue.Mahjong
             var seen = new System.Collections.Generic.HashSet<int>();
             foreach (int t in hand) if (!seen.Add(t)) { hasPair = true; break; }
             if (hasPair) return;
-            int pick = rng.Next(hand.Length);
+            int pick = rng.Next(hand.Count);
             hand[pick] = hand[(pick + 3) % hand.Count];
         }
 
