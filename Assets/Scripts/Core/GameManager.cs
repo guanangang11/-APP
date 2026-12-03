@@ -249,7 +249,7 @@ namespace ChuanYue.App
             var me = seats[0];
             if (me.state != SeatState.Playing) return false;
             if (MahjongRules.CanAnGang(me.counts, tile)) return DoGang(0, GangKind.AnGang, tile, false);
-            if (MahjongRules.CanWanGang(me.peng, tile)) return DoGang(0, GangKind.WanGang, tile, false);
+            if (MahjongRules.CanWanGang(me.peng.ToArray(), tile)) return DoGang(0, GangKind.WanGang, tile, false);
             return false;
         }
 
@@ -319,7 +319,7 @@ namespace ChuanYue.App
                 if (MahjongRules.CanAnGang(s.counts, t) && Tile.Suit(t) != s.missingSuit
                     && s.brain.WantGang(GangKind.AnGang, s.missingSuit, t))
                 { DoGang(seat, GangKind.AnGang, t, false); yield break; }
-                if (MahjongRules.CanWanGang(s.peng, t) && s.brain.WantGang(GangKind.WanGang, s.missingSuit, t))
+                if (MahjongRules.CanWanGang(s.peng.ToArray(), t) && s.brain.WantGang(GangKind.WanGang, s.missingSuit, t))
                 { DoGang(seat, GangKind.WanGang, t, false); yield break; }
             }
             int discard = s.brain.ChooseDiscard(s.counts, s.missingSuit, s.hand);
