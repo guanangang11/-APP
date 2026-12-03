@@ -130,7 +130,7 @@ namespace ChuanYue.App
             var sfx = UiFactory.MakeButton(box, "BtnSfx", "音效：" + (PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? "开" : "关"), Palette.BlueBtn, () => {
                 int v = PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? 0 : 1;
                 PlayerPrefs.SetInt("cy_sfx", v); PlayerPrefs.Save();
-                AudioListener.volume = v == 1 ? 1f : 0f;
+                UnityEngine.AudioListener.volume = v == 1 ? 1f : 0f;
                 Object.Destroy(box.transform.parent.gameObject);
             });
             UiFactory.Place(sfx.GetComponent<RectTransform>(), -200, -220, 220, 80);
