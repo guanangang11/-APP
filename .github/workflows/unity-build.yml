@@ -1,8 +1,9 @@
 name: Unity Build
 
-# 不用 game-ci 的激活流程：Personal 许可没有 .ulf 也没有序列号，
-# 改用编辑器自身的账号密码激活（Unity 2022.3 的 entitlement 流程）。
-# 构建在 unityci/editor 容器里直接调编辑器完成。
+# 激活说明：Unity Personal 许可不能用编辑器的 -username/-password 命令行激活，
+# 也不能手动换 .ulf（Unity 已取消个人版离线激活）。个人版只能通过 Unity Hub/CLI
+# 的 entitlement 流程激活。这里用 Buildalon 的 activate-unity-license（GameCI 的
+# 维护分支），它走官方 Unity CLI + Licensing Client，用账号密码激活个人版。
 # 需要的 secrets（Settings -> Secrets and variables -> Actions）：
 #   UNITY_EMAIL、UNITY_PASSWORD（Unity 账号邮箱和密码）
 on:
@@ -16,9 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: unityci/editor:ubuntu-2022.3.38f1-android-4
-    env:
-      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,15 +32,11 @@ jobs:
             Library-2022.3.38f1-Android-
 
       - name: Activate Unity license
-        run: |
-          set +e
-          /opt/unity/Editor/Unity -batchmode -nographics -quit \
-            -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" \
-            -logFile "$GITHUB_WORKSPACE/activate.log"
-          code=$?
-          echo "--- activate.log (exit $code) ---"
-          cat "$GITHUB_WORKSPACE/activate.log" || echo "(no activate.log)"
-          exit $code
+        uses: buildalon/activate-unity-license@v3
+        with:
+          license: 'personal'
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
 
       - name: Build Android APK
         run: |
@@ -63,9 +57,3 @@ jobs:
           path: build/Android/chuanyue-mahjong.apk
           if-no-files-found: error
           retention-days: 14
-
-      - name: Return license
-        if: always()
-        continue-on-error: true
-        run: |
-          /opt/unity/Editor/Unity -batchmode -nographics -quit -returnLicense -logFile /tmp/return.log || true
