@@ -41,7 +41,7 @@ namespace ChuanYue.App
         }
 
         public static Button MakeButton(GameObject parent, string name, string label,
-            Color bg, UnityEngine.Events.UnityAction onClick)
+            Color bg, System.Action onClick)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent.transform, false);
@@ -55,7 +55,7 @@ namespace ChuanYue.App
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             var glow = go.AddComponent<ButtonGlow>();
             glow.baseColor = bg;
-            btn.onClick.AddListener(onClick);
+            btn.onClick.AddListener(() => onClick?.Invoke());
             return btn;
         }
 
