@@ -46,14 +46,19 @@ namespace ChuanYue.App
         {
             var root = new GameObject("Actions");
             root.transform.SetParent(canvas.transform, false);
-            var hu = UiFactory.MakeButton(root, "BtnHu", "胡", Palette.AccentRed, () => { if (_game.HumanHu()) Refresh(); });
+            // Action buttons use TableArt sprites with the glyph baked in
+            // (Unity's built-in Arial has no CJK glyphs), so the label is
+            // empty to avoid drawing the character twice. Sprites are
+            // circular, so the rects are square; a missing texture falls
+            // back to the solid palette colour via MakeButton.
+            var hu = UiFactory.MakeButton(root, "BtnHu", "", Palette.AccentRed, () => { if (_game.HumanHu()) Refresh(); }, TableArt.BtnHu);
             UiFactory.Place(hu.GetComponent<RectTransform>(), 950, -200, 160, 160);
-            var guo = UiFactory.MakeButton(root, "BtnGuo", "过", Palette.CyanBtn, () => { _game.HumanPass(); Refresh(); });
+            var guo = UiFactory.MakeButton(root, "BtnGuo", "", Palette.CyanBtn, () => { _game.HumanPass(); Refresh(); }, TableArt.BtnGuo);
             UiFactory.Place(guo.GetComponent<RectTransform>(), 1120, -200, 160, 160);
-            var peng = UiFactory.MakeButton(root, "BtnPeng", "碰", Palette.GoldBtn, () => { if (_game.HumanPeng()) Refresh(); });
-            UiFactory.Place(peng.GetComponent<RectTransform>(), 950, -20, 160, 90);
-            var gang = UiFactory.MakeButton(root, "BtnGang", "杠", Palette.BlueBtn, () => { TryHumanGang(); Refresh(); });
-            UiFactory.Place(gang.GetComponent<RectTransform>(), 1120, -20, 160, 90);
+            var peng = UiFactory.MakeButton(root, "BtnPeng", "", Palette.GoldBtn, () => { if (_game.HumanPeng()) Refresh(); }, TableArt.BtnPeng);
+            UiFactory.Place(peng.GetComponent<RectTransform>(), 950, -20, 150, 150);
+            var gang = UiFactory.MakeButton(root, "BtnGang", "", Palette.BlueBtn, () => { TryHumanGang(); Refresh(); }, TableArt.BtnGang);
+            UiFactory.Place(gang.GetComponent<RectTransform>(), 1120, -20, 150, 150);
             var chat = UiFactory.MakeButton(root, "BtnChat", "聊天", Palette.PopupTop, OpenChat);
             UiFactory.Place(chat.GetComponent<RectTransform>(), 1120, 120, 130, 70);
             var emoji = UiFactory.MakeButton(root, "BtnEmoji", "表情", Palette.PopupTop, OpenChat);
@@ -102,8 +107,13 @@ namespace ChuanYue.App
             for (int i = 0; i < me.hand.Count; i++)
             {
                 int tile = me.hand[i];
-                var b = UiFactory.MakeButton(_handRoot, "Tile_" + i, Tile.FaceText(tile), Palette.TileFace,
-                    () => { if (_game.HumanDiscard(tile)) Refresh(); });
+                // Own tile face when it imported; otherwise keep the old
+                // text face so a missing sprite never leaves a blank tile.
+                var face = TileArt.Face(tile);
+                var b = UiFactory.MakeButton(_handRoot, "Tile_" + i,
+                    face == null ? Tile.FaceText(tile) : "",
+                    Palette.TileFace,
+                    () => { if (_game.HumanDiscard(tile)) Refresh(); }, face);
                 var rt = b.GetComponent<RectTransform>();
                 UiFactory.Place(rt, -560 + i * 86, -480, 80, 110);
                 b.GetComponentInChildren<Text>().color = Palette.Ink;

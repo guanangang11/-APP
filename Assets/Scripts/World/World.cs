@@ -180,8 +180,22 @@ namespace ChuanYue.App
             var felt = new Material(Shader.Find("Standard"));
             felt.color = Palette.TableFelt;
             felt.SetFloat("_Glossiness", 0.15f);
+            // Own velvet texture when available; a missing texture keeps
+            // the solid felt colour (never breaks the build).
+            var feltTex = TableArt.FeltGreen;
+            if (feltTex != null)
+            {
+                felt.mainTexture = feltTex;
+                felt.mainTextureScale = new Vector2(3, 3);
+            }
             var wood = new Material(Shader.Find("Standard"));
             wood.color = new Color(0.55f, 0.38f, 0.2f);
+            var woodTex = TableArt.WoodFrame;
+            if (woodTex != null)
+            {
+                wood.mainTexture = woodTex;
+                wood.mainTextureScale = new Vector2(2, 1);
+            }
             var silver = new Material(Shader.Find("Standard"));
             silver.color = new Color(0.85f, 0.88f, 0.9f);
             silver.SetFloat("_Metallic", 0.85f);

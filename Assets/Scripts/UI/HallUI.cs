@@ -34,6 +34,11 @@ namespace ChuanYue.App
             var avatar = UiFactory.MakeButton(canvas, "BtnAvatar", "头像", Palette.BlueBtn, OpenProfile,
                 HallArt.AvatarFrame);
             UiFactory.Place(avatar.GetComponent<RectTransform>(), -1050, 480, 120, 120);
+            // Rank badge overlapping the avatar's bottom-right corner.
+            ImgIcon(canvas, "ImgRank", HallArt.RankGold, -990, 420, 64, 64);
+            // Currency icons next to the beans / diamonds labels.
+            ImgIcon(canvas, "ImgCoin", HallArt.IconCoin, -800, 450, 44, 44);
+            ImgIcon(canvas, "ImgDiamond", HallArt.IconDiamond, 585, 500, 44, 44);
             var name = UiFactory.MakeText(canvas, "TxtName", _profile.PlayerName + "  Lv" + _profile.Level, 30, Color.white);
             UiFactory.Place(name.GetComponent<RectTransform>(), -900, 500, 260, 50);
             _beansText = UiFactory.MakeText(canvas, "TxtBeans", "豆 0", 30, Palette.GoldBtn);
@@ -58,7 +63,7 @@ namespace ChuanYue.App
                 var b = UiFactory.MakeButton(canvas, "Mode_" + m, m + (m == "血战到底" || m == "长春麻将" ? "\n排位" : "\n娱乐"),
                     m == "血战到底" ? Palette.GoldBtn : Palette.BlueBtn,
                     () => StartMode(m),
-                    m == "血战到底" ? HallArt.BtnCardGold : HallArt.BtnCardBlue);
+                    ModeCardSprite(m));
                 UiFactory.Place(b.GetComponent<RectTransform>(), 750 + (i % 2) * 320, 220 - (i / 2) * 260, 300, 220);
             }
             var more = UiFactory.MakeButton(canvas, "BtnMoreModes", "+ 更多玩法", Palette.PopupTop, OpenModeSelect);
@@ -75,7 +80,8 @@ namespace ChuanYue.App
             int i = 0;
             foreach (var kv in entries)
             {
-                var b = UiFactory.MakeButton(canvas, "Entry_" + kv.Key, kv.Key, Palette.BlueBtn, kv.Value);
+                var b = UiFactory.MakeButton(canvas, "Entry_" + kv.Key, kv.Key, Palette.BlueBtn, kv.Value,
+                    EntrySprite(kv.Key));
                 UiFactory.Place(b.GetComponent<RectTransform>(), 1080, 380 - i * 110, 150, 80);
                 i++;
             }
@@ -107,7 +113,8 @@ namespace ChuanYue.App
             for (int i = 0; i < items.Length; i++)
             {
                 var b = UiFactory.MakeButton(canvas, "Left_" + items[i], items[i],
-                    i % 2 == 0 ? Palette.GoldBtn : Palette.BlueBtn, acts[i]);
+                    i % 2 == 0 ? Palette.GoldBtn : Palette.BlueBtn, acts[i],
+                    items[i] == "商城" ? HallArt.BtnShop : null);
                 UiFactory.Place(b.GetComponent<RectTransform>(), -1080, 300 - i * 110, 200, 80);
             }
         }
@@ -116,6 +123,45 @@ namespace ChuanYue.App
         {
             if (_beansText != null) _beansText.text = "豆 " + _profile.Beans;
             if (_diamondsText != null) _diamondsText.text = "钻 " + _profile.Diamonds;
+        }
+
+        /// <summary>Plain image (no button) for icons/badges. Null sprite = skip.</summary>
+        void ImgIcon(GameObject canvas, string name, Sprite sprite, float x, float y, float w, float h)
+        {
+            if (sprite == null) return;
+            var go = new GameObject(name);
+            go.transform.SetParent(canvas.transform, false);
+            var img = go.AddComponent<UnityEngine.UI.Image>();
+            img.sprite = sprite;
+            img.color = Color.white;
+            UiFactory.Place(img.GetComponent<RectTransform>(), x, y, w, h);
+        }
+
+        Sprite ModeCardSprite(string mode)
+        {
+            switch (mode)
+            {
+                case "血战到底": return HallArt.CardBlood;
+                case "红中血流": return HallArt.CardXueliu;
+                case "花话红颜": return HallArt.CardHuahua;
+                case "长春麻将": return HallArt.CardChangchun;
+                case "残局": return HallArt.CardCanju;
+                default: return HallArt.BtnCardBlue;
+            }
+        }
+
+        Sprite EntrySprite(string entry)
+        {
+            switch (entry)
+            {
+                case "福利": return HallArt.BtnTasks;
+                case "排行": return HallArt.BtnRank;
+                case "设置": return HallArt.BtnSettings;
+                case "成就": return HallArt.BtnRecord;
+                case "客服": return HallArt.BtnMail;
+                case "图鉴": return HallArt.BtnBag;
+                default: return null;
+            }
         }
 
         void StartMode(string mode)
