@@ -148,6 +148,20 @@ namespace ChuanYue.App
         public static void PlayCoin() => Instance?.PlaySfx("coin", 1f);
         public static void PlayChatPop() => Instance?.PlaySfx("chat_pop", 0.9f);
 
+        // ---- second-batch sound effects (gen_audio2.py) ----
+        public static void PlayDeal2() => Instance?.PlaySfx("deal2", 1f);
+        public static void PlayDraw() => Instance?.PlaySfx("draw", 1f);
+        public static void PlayDiscard() => Instance?.PlaySfx("discard", 1f);
+        public static void PlayChi() => Instance?.PlaySfx("chi", 1f);
+        public static void PlayPeng2() => Instance?.PlaySfx("peng2", 1f);
+        public static void PlayGang2() => Instance?.PlaySfx("gang2", 1f);
+        public static void PlayHu2() => Instance?.PlaySfx("hu2", 1f);
+        public static void PlayWin2() => Instance?.PlaySfx("win2", 1f);
+        public static void PlayLose2() => Instance?.PlaySfx("lose2", 1f);
+        public static void PlayButton2() => Instance?.PlaySfx("button2", 0.9f);
+        public static void PlayLevelUp() => Instance?.PlaySfx("levelup", 1f);
+        public static void PlayTaskComplete() => Instance?.PlaySfx("task_complete", 1f);
+
         // ---- background music ----
         public static void PlayBgmLobby() => Instance?.PlayBgm(LobbyBgm, 0.5f);
         public static void PlayBgmTable() => Instance?.PlayBgm(TableBgm, 0.4f);

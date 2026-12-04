@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -6,27 +8,112 @@ using ChuanYue.Mahjong;
 namespace ChuanYue.App
 {
     /// <summary>Table scene: 3D table, 4 seats, hand at bottom, action buttons right.
-    /// All action buttons call the real GameManager.</summary>
+    /// 双模式：
+    /// - 本地模式（Local）：原有 GameManager 本地逻辑，全部保留；
+    /// - 联网模式（Online）：ServerGame 发操作、服务器算牌算分，客户端只渲染快照。
+    /// 目标模式存在 PlayerPrefs "cy_game_mode"（大厅定）；连不上服务器时自动
+    /// 回落本地模式并提示，绝不卡死、绝不报错退出。</summary>
     public class TableUI : MonoBehaviour
     {
         private GameManager _game;
+        private ServerGame _server;
+        private bool _online;
+        private bool _onlineResultShown;
         private Text _statusText;
         private GameObject _handRoot;
         private bool _rechargePromptShown;
+        private Text[] _seatLabels = new Text[4];
+        private Button _missingBtn;
+        private Button _btnHu;
+        private Button _btnPeng;
+        private Button _btnGang;
+        private Button _btnGuo;
 
         void Start()
         {
+            // 本地 GameManager 一直挂着（本地模式用）；联网模式不调 NewGame。
             _game = gameObject.AddComponent<GameManager>();
             _game.OnStateChanged += Refresh;
             _game.OnLog += m => { if (_statusText != null) _statusText.text = m; };
             _game.OnHu += (seat, fan) => Effects.PlayHuBeam(gameObject);
+            _server = new ServerGame();
+            _server.OnStateChanged += Refresh;
+            _server.OnLog += m => { if (_statusText != null) _statusText.text = m; };
+            _server.OnSettlement += ShowOnlineResult;
+            _server.OnError += m => { if (_statusText != null) _statusText.text = m; };
             var canvas = UiFactory.MakeCanvas(gameObject, "TableCanvas");
             BuildTopBar(canvas.gameObject);
             BuildActions(canvas.gameObject);
             BuildHandArea(canvas.gameObject);
             BuildSeatLabels(canvas.gameObject);
-            _game.NewGame(PlayerPrefs.GetString("cy_mode", "血战到底"));
+            StartCoroutine(StartGameFlow());
+        }
+
+        void OnDestroy()
+        {
+            if (_server != null) _server.Dispose();
+        }
+
+        /// <summary>开局流程：目标 Online 且已鉴权 → 直接联网；目标 Online 但未连上 →
+        /// 4 秒内尝试连接登录，成功走联网，失败回落本地并提示；目标 Local → 直接本地。</summary>
+        private System.Collections.IEnumerator StartGameFlow()
+        {
+            GameModeManager.RestoreTargetMode();
+            string modeName = PlayerPrefs.GetString("cy_mode", "血战到底");
+            if (GameModeManager.TargetMode == GameMode.Local)
+            {
+                StartLocal(modeName);
+                yield break;
+            }
+            if (NetworkClient.Instance.IsAuthed)
+            {
+                StartOnline();
+                yield break;
+            }
+            if (_statusText != null) _statusText.text = "正在连接服务器…";
+            bool done = false;
+            bool ok = false;
+            NetworkClient.Instance.EnsureConnectedAndLogin((success, msg) =>
+            {
+                ok = success;
+                done = true;
+            });
+            float waited = 0f;
+            while (!done && waited < 4f)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            if (ok && NetworkClient.Instance.IsAuthed) StartOnline();
+            else
+            {
+                if (_statusText != null) _statusText.text = "服务器连接失败，已切换本地模式";
+                StartLocal(modeName);
+            }
+        }
+
+        private void StartLocal(string modeName)
+        {
+            _online = false;
+            _game.NewGame(modeName);
             Refresh();
+        }
+
+        private void StartOnline()
+        {
+            _online = true;
+            _onlineResultShown = false;
+            _server.Join((ok, msg) =>
+            {
+                if (this == null) return;
+                if (!ok)
+                {
+                    if (_statusText != null) _statusText.text = msg + "，已切换本地模式";
+                    _online = false;
+                    StartLocal(PlayerPrefs.GetString("cy_mode", "血战到底"));
+                }
+                else Refresh();
+            });
         }
 
         void BuildTopBar(GameObject canvas)
@@ -52,24 +139,55 @@ namespace ChuanYue.App
             // empty to avoid drawing the character twice. Sprites are
             // circular, so the rects are square; a missing texture falls
             // back to the solid palette colour via MakeButton.
-            var hu = UiFactory.MakeButton(root, "BtnHu", "", Palette.AccentRed, () => { if (_game.HumanHu()) Refresh(); }, TableArt.BtnHu);
-            UiFactory.Place(hu.GetComponent<RectTransform>(), 950, -200, 160, 160);
-            var guo = UiFactory.MakeButton(root, "BtnGuo", "", Palette.CyanBtn, () => { _game.HumanPass(); Refresh(); }, TableArt.BtnGuo);
-            UiFactory.Place(guo.GetComponent<RectTransform>(), 1120, -200, 160, 160);
-            var peng = UiFactory.MakeButton(root, "BtnPeng", "", Palette.GoldBtn, () => { if (_game.HumanPeng()) Refresh(); }, TableArt.BtnPeng);
-            UiFactory.Place(peng.GetComponent<RectTransform>(), 950, -20, 150, 150);
-            var gang = UiFactory.MakeButton(root, "BtnGang", "", Palette.BlueBtn, () => { TryHumanGang(); Refresh(); }, TableArt.BtnGang);
-            UiFactory.Place(gang.GetComponent<RectTransform>(), 1120, -20, 150, 150);
-            var chat = UiFactory.MakeButton(root, "BtnChat", "聊天", Palette.PopupTop, OpenChat);
+            _btnHu = UiFactory.MakeButton(root, "BtnHu", "", Palette.AccentRed, OnHu, TableArt.BtnHu);
+            UiFactory.Place(_btnHu.GetComponent<RectTransform>(), 950, -200, 160, 160);
+            _btnGuo = UiFactory.MakeButton(root, "BtnGuo", "", Palette.CyanBtn, OnPass, TableArt.BtnGuo);
+            UiFactory.Place(_btnGuo.GetComponent<RectTransform>(), 1120, -200, 160, 160);
+            _btnPeng = UiFactory.MakeButton(root, "BtnPeng", "", Palette.GoldBtn, OnPeng, TableArt.BtnPeng);
+            UiFactory.Place(_btnPeng.GetComponent<RectTransform>(), 950, -20, 150, 150);
+            _btnGang = UiFactory.MakeButton(root, "BtnGang", "", Palette.BlueBtn, OnGang, TableArt.BtnGang);
+            UiFactory.Place(_btnGang.GetComponent<RectTransform>(), 1120, -20, 150, 150);
+            var chat = UiFactory.MakeButton(canvas, "BtnChat", "聊天", Palette.PopupTop, OpenChat);
             UiFactory.Place(chat.GetComponent<RectTransform>(), 1120, 120, 130, 70);
-            var emoji = UiFactory.MakeButton(root, "BtnEmoji", "表情", Palette.PopupTop, OpenChat);
+            var emoji = UiFactory.MakeButton(canvas, "BtnEmoji", "表情", Palette.PopupTop, OpenChat);
             UiFactory.Place(emoji.GetComponent<RectTransform>(), 1120, 200, 130, 70);
+        }
+
+        void OnHu()
+        {
+            if (_online) { _server.SendHu(); return; }
+            if (_game.HumanHu()) Refresh();
+        }
+
+        void OnPass()
+        {
+            if (_online) { _server.SendPass(); return; }
+            _game.HumanPass();
+            Refresh();
+        }
+
+        void OnPeng()
+        {
+            if (_online) { _server.SendPeng(); return; }
+            if (_game.HumanPeng()) Refresh();
+        }
+
+        void OnGang()
+        {
+            if (_online)
+            {
+                var tiles = _server.Options.CanGangTiles;
+                if (tiles.Count > 0) _server.SendGang(tiles[0]);
+                return;
+            }
+            TryHumanGang();
+            Refresh();
         }
 
         void TryHumanGang()
         {
             var me = _game.seats[0];
-            foreach (int t in new System.Collections.Generic.List<int>(me.hand))
+            foreach (int t in new List<int>(me.hand))
                 if (_game.HumanGang(t)) return;
         }
 
@@ -77,14 +195,20 @@ namespace ChuanYue.App
         {
             _handRoot = new GameObject("Hand");
             _handRoot.transform.SetParent(canvas.transform, false);
-            var missing = UiFactory.MakeButton(canvas, "BtnMissing", "定缺：万", Palette.GoldBtn, CycleMissing);
-            UiFactory.Place(missing.GetComponent<RectTransform>(), -900, -420, 200, 70);
+            _missingBtn = UiFactory.MakeButton(canvas, "BtnMissing", "定缺：万", Palette.GoldBtn, CycleMissing);
+            UiFactory.Place(_missingBtn.GetComponent<RectTransform>(), -900, -420, 200, 70);
         }
 
         void CycleMissing()
         {
-            int next = (_game.seats[0].missingSuit + 1) % 3;
-            _game.SetMissingSuit(next);
+            if (_online)
+            {
+                int next = (_server.MyMissingSuit + 1) % 3;
+                _server.SendSetMissing(next);
+                return;
+            }
+            int n = (_game.seats[0].missingSuit + 1) % 3;
+            _game.SetMissingSuit(n);
             Refresh();
         }
 
@@ -97,29 +221,87 @@ namespace ChuanYue.App
                 float x = i == 0 ? 0 : i == 1 ? 1000 : i == 2 ? 0 : -1000;
                 float y = i == 0 ? -480 : i == 1 ? 0 : i == 2 ? 420 : 0;
                 UiFactory.Place(t.GetComponent<RectTransform>(), x, y, 160, 50);
+                _seatLabels[i] = t;
             }
         }
 
         void Refresh()
         {
-            if (_game == null || _game.seats[0] == null) return;
-            foreach (Transform c in _handRoot.transform) Destroy(c.gameObject);
-            var me = _game.seats[0];
-            for (int i = 0; i < me.hand.Count; i++)
+            if (_online && _server != null && _server.State != null)
             {
-                int tile = me.hand[i];
+                RefreshOnline();
+                return;
+            }
+            RefreshLocal();
+        }
+
+        void RefreshLocal()
+        {
+            if (_game == null || _game.seats[0] == null) return;
+            BuildHand(_game.seats[0].hand, tile => { if (_game.HumanDiscard(tile)) Refresh(); });
+            if (_game.gameOver) ShowResult();
+        }
+
+        /// <summary>联网渲染：全部以服务端快照为准（只含自己手牌，bot 只有张数）。
+        /// 按钮可用性直接由快照 options 决定；服务端会推新快照，不用本地刷新。</summary>
+        void RefreshOnline()
+        {
+            var st = _server.State;
+            if (st == null) return;
+            BuildHand(_server.MyHand, tile => _server.SendDiscard(tile));
+            if (_missingBtn != null)
+            {
+                var t = _missingBtn.GetComponentInChildren<Text>();
+                if (t != null)
+                    t.text = _server.Options.AwaitingMissing ? "请选择定缺" : "定缺：" + SuitName(_server.MyMissingSuit);
+                _missingBtn.interactable = _server.Options.AwaitingMissing;
+            }
+            if (st.seats != null)
+            {
+                for (int i = 0; i < 4 && i < st.seats.Length; i++)
+                {
+                    if (_seatLabels[i] == null) continue;
+                    _seatLabels[i].text = i == 0 ? "本家" : st.seats[i].name + " ×" + st.seats[i].handCount;
+                }
+            }
+            if (_statusText != null)
+            {
+                if (st.phase == "awaiting_missing") _statusText.text = "请定缺（万 / 条 / 筒）";
+                else if (st.phase == "over") _statusText.text = "";
+                else if (_server.IsMyTurn) _statusText.text = "轮到你出牌";
+                else if (st.currentSeat >= 0 && st.seats != null && st.currentSeat < st.seats.Length)
+                    _statusText.text = "等待" + st.seats[st.currentSeat].name + "出牌";
+            }
+            var o = _server.Options;
+            if (_btnHu != null) _btnHu.interactable = o.CanHu;
+            if (_btnPeng != null) _btnPeng.interactable = o.CanPeng;
+            if (_btnGang != null) _btnGang.interactable = o.CanGangTiles.Count > 0;
+            if (_btnGuo != null) _btnGuo.interactable = o.HasClaim;
+            if (_server.HuCountIncreased) Effects.PlayHuBeam(gameObject);
+        }
+
+        void BuildHand(List<int> hand, Action<int> onTap)
+        {
+            foreach (Transform c in _handRoot.transform) Destroy(c.gameObject);
+            for (int i = 0; i < hand.Count; i++)
+            {
+                int tile = hand[i];
                 // Own tile face when it imported; otherwise keep the old
                 // text face so a missing sprite never leaves a blank tile.
                 var face = TileArt.Face(tile);
                 var b = UiFactory.MakeButton(_handRoot, "Tile_" + i,
                     face == null ? Tile.FaceText(tile) : "",
                     Palette.TileFace,
-                    () => { if (_game.HumanDiscard(tile)) Refresh(); }, face);
+                    () => onTap(tile), face);
                 var rt = b.GetComponent<RectTransform>();
                 UiFactory.Place(rt, -560 + i * 86, -480, 80, 110);
                 b.GetComponentInChildren<Text>().color = Palette.Ink;
             }
-            if (_game.gameOver) ShowResult();
+        }
+
+        static string SuitName(int suit)
+        {
+            return suit == 0 ? "万" : suit == 1 ? "条" : "筒";
         }
 
         void ShowResult()
@@ -140,7 +322,51 @@ namespace ChuanYue.App
             }
         }
 
-        void Restart() { SceneManager.LoadScene("Table"); }
+        /// <summary>联网结算：服务端算好整局结算（SettlementResult 转换后复用同一结算面板）。
+        /// 豆子余额以服务端 myBeans 为准（本地缓存已由服务端接口同步）。</summary>
+        void ShowOnlineResult(SettlementResult r)
+        {
+            if (_onlineResultShown) return;
+            _onlineResultShown = true;
+            Panels.ShowSettlement(gameObject, r,
+                () => { SceneManager.LoadScene("Table"); },
+                () => { SceneManager.LoadScene("Hall"); });
+            if (!_rechargePromptShown)
+            {
+                long lowThreshold = GameManager.BaseScore * 5;
+                if (_server.LastMyBeans < lowThreshold)
+                {
+                    _rechargePromptShown = true;
+                    var profile = new ProfileStore();
+                    RechargePanel.ShopPrompt(gameObject, profile, null, "本局结束，豆子不足 " + BeansFormat.Format(lowThreshold) + "。");
+                }
+            }
+        }
+
+        void Restart()
+        {
+            if (_online)
+            {
+                // 联网“再来一局”：旧房间 30 秒后才回收，先全新重连再进房。
+                _server.Rematch((ok, msg) =>
+                {
+                    if (this == null) return;
+                    if (!ok)
+                    {
+                        if (_statusText != null) _statusText.text = msg + "，请返回大厅重试";
+                    }
+                    else
+                    {
+                        _onlineResultShown = false;
+                        _rechargePromptShown = false;
+                        Refresh();
+                    }
+                });
+                return;
+            }
+            SceneManager.LoadScene("Table");
+        }
+
         void OpenMenu() { Panels.ShowTableMenu(gameObject, () => SceneManager.LoadScene("Hall"), Restart); }
         void ShowTileTypes() { Panels.ShowTileTypes(gameObject); }
         void OpenChat() { Panels.ShowChat(gameObject, _game); }

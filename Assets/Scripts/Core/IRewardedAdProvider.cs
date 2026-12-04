@@ -149,9 +149,17 @@ namespace ChuanYue.App
         public static int RemainingToday() { return Math.Max(0, DailyMax - WatchedToday()); }
         public static bool CanWatchToday() { return RemainingToday() > 0; }
 
-        /// <summary>看一次激励广告。成功发奖后调用 onDone(true, 到账提示)。</summary>
+        /// <summary>看一次激励广告。成功发奖后调用 onDone(true, 到账提示)。
+        /// 联网模式：先拿服务端 token（/api/ads/start），播完广告再上报
+        ///（/api/ads/complete），由服务端发奖；每日上限与 30 秒间隔由服务端强制。
+        /// 本地模式：走原来的本地记数与本地发奖。</summary>
         public static void WatchAd(GameObject uiRoot, ProfileStore profile, Action<bool, string> onDone)
         {
+            if (GameModeManager.IsOnline)
+            {
+                WatchAdOnline(uiRoot, profile, onDone);
+                return;
+            }
             if (!CanWatchToday())
             {
                 onDone(false, "今日看广告次数已用完（每日 " + DailyMax + " 次），明天再来或充值钻石。");
@@ -175,6 +183,46 @@ namespace ChuanYue.App
                 PlayerPrefs.SetInt(TodayKey(), WatchedToday() + 1);
                 PlayerPrefs.Save();
                 onDone(true, "已领取 " + BeansFormat.Format(granted) + " 豆（今日还可看 " + RemainingToday() + " 次）。");
+            });
+        }
+
+        /// <summary>联网看广告：start 拿 token（不扣次数）→ 播广告 → complete 上报发奖。
+        /// 取消/失败不调 complete，token 10 分钟后作废，不扣次数；次数与间隔由服务端强制。</summary>
+        public static void WatchAdOnline(GameObject uiRoot, ProfileStore profile, Action<bool, string> onDone)
+        {
+            ApiClient.AdsStart((ok, start) =>
+            {
+                if (!ok || start == null || string.IsNullOrEmpty(start.adToken))
+                {
+                    string err = start != null ? start.error ?? "" : "";
+                    if (err == "daily_limit") onDone(false, "今日看广告次数已用完（每日 " + DailyMax + " 次），明天再来或充值钻石。");
+                    else onDone(false, "领广告失败，请检查网络后重试");
+                    return;
+                }
+                var provider = RewardedAdFactory.Default();
+                if (provider == null)
+                {
+                    onDone(false, "暂无可用广告，请稍后再试或充值钻石。");
+                    return;
+                }
+                provider.ShowRewardedAd(uiRoot, result =>
+                {
+                    if (result == null || !result.IsSuccess)
+                    {
+                        onDone(false, result != null ? result.message : "广告播放失败");
+                        return;
+                    }
+                    ApiClient.AdsComplete(start.adToken, (ok2, done) =>
+                    {
+                        if (!ok2 || done == null)
+                        {
+                            onDone(false, "广告奖励发放失败，请稍后在邮件中查看");
+                            return;
+                        }
+                        profile.SyncCurrency(done.beans, profile.Diamonds);
+                        onDone(true, "已领取 " + BeansFormat.Format(done.grantedBeans) + " 豆（今日还可看 " + done.remaining + " 次）。");
+                    });
+                });
             });
         }
     }

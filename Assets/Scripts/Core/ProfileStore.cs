@@ -81,6 +81,26 @@ namespace ChuanYue.App
         public void AddDiamonds(int n) { PlayerPrefs.SetInt(DiamondsKey, Math.Max(0, Diamonds + n)); PlayerPrefs.Save(); }
         public void SetName(string n) { PlayerPrefs.SetString(NameKey, n); PlayerPrefs.Save(); }
 
+        /// <summary>联网模式：服务端是权威账本，本地 PlayerPrefs 只做缓存展示。
+        /// 每次服务端返回最新余额后调这里同步（豆子/钻石/等级/昵称），
+        /// 本地模式不走这条路，本地账本仍是唯一依据。</summary>
+        public void SyncCurrency(long beans, int diamonds)
+        {
+            SetBeans(beans);
+            PlayerPrefs.SetInt(DiamondsKey, Math.Max(0, diamonds));
+            PlayerPrefs.Save();
+        }
+
+        public void SetLevel(int lv) { PlayerPrefs.SetInt(LevelKey, Math.Max(1, lv)); PlayerPrefs.Save(); }
+
+        public void SyncFromServer(UserDto u)
+        {
+            if (u == null) return;
+            SyncCurrency(u.beans, u.diamonds);
+            SetLevel(u.level);
+            if (!string.IsNullOrEmpty(u.nickname)) SetName(u.nickname);
+        }
+
         public void AddExp(int xp)
         {
             int lv = Level + xp / 100;

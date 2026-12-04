@@ -1,0 +1,352 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ChuanYue.App
+{
+    /// <summary>联网对局控制器：客户端只发操作、只收状态，牌、bot、分控、结算
+    /// 全由服务端算。本地 GameManager 的逻辑原样保留，走本地模式时用；
+    /// 联网模式走这里，两套不互相干扰。
+    /// 协议见 server/README.md：WS /ws，JSON 消息。
+    /// 注意：本类不是 MonoBehaviour，协程（join 超时）借 PaymentCoroutineHost 跑；
+    /// 场景销毁时必须调 Dispose() 取消订阅，否则旧实例会继续收消息。</summary>
+    public class ServerGame
+    {
+        public event Action OnStateChanged;
+        public event Action<string> OnLog;
+        public event Action<SettlementResult> OnSettlement;
+        public event Action<string> OnError;
+
+        public bool InRoom { get; private set; }
+        public string RoomId { get; private set; }
+        public GameStateDto State { get; private set; }
+        /// <summary>最近一次结算时服务端的豆子余额（结算后低豆提示用）。</summary>
+        public long LastMyBeans { get; private set; }
+
+        public bool IsMyTurn
+        {
+            get { return State != null && State.phase == "playing" && State.currentSeat == 0; }
+        }
+
+        public List<int> MyHand
+        {
+            get
+            {
+                if (State == null || State.myHand == null) return new List<int>();
+                return new List<int>(State.myHand);
+            }
+        }
+
+        public int MyMissingSuit
+        {
+            get
+            {
+                if (State == null || State.seats == null || State.seats.Length == 0) return 0;
+                return State.seats[0].missingSuit;
+            }
+        }
+
+        public bool GameOver
+        {
+            get { return State != null && State.phase == "over"; }
+        }
+
+        public GameOptions Options
+        {
+            get
+            {
+                var o = new GameOptions();
+                if (State == null || State.options == null) return o;
+                o.CanHu = State.options.canHu;
+                o.CanPeng = State.options.canPeng;
+                o.CanRobGang = State.options.canRobGang;
+                o.AwaitingMissing = State.options.awaitingMissing;
+                if (State.options.canGang != null)
+                    foreach (var g in State.options.canGang) o.CanGangTiles.Add(g.tile);
+                return o;
+            }
+        }
+
+        private bool _joinWaiting;
+        private Action<bool, string> _joinCallback;
+        private bool _joinRetried;
+        private bool _disposed;
+        private int _lastHuCount = -1;
+
+        public ServerGame()
+        {
+            NetworkClient.Instance.OnMessage += HandleMessage;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _joinWaiting = false;
+            _joinCallback = null;
+            try { NetworkClient.Instance.OnMessage -= HandleMessage; } catch { }
+        }
+
+        /// <summary>匹配进房：发 join，等服务端 joined。10 秒超时回调失败。
+        /// 若服务端报 already_in_room（旧房间 30 秒内未回收），先全新重连一次再 join。</summary>
+        public void Join(Action<bool, string> cb)
+        {
+            if (_disposed) { cb(false, "对局已结束"); return; }
+            if (!NetworkClient.Instance.IsAuthed)
+            {
+                cb(false, "未连接服务器");
+                return;
+            }
+            _joinCallback = cb;
+            _joinWaiting = true;
+            _joinRetried = false;
+            NetworkClient.Instance.SendRaw("{\"type\":\"join\"}");
+            PaymentCoroutineHost.Instance.StartCoroutine(JoinTimeoutCo());
+        }
+
+        private IEnumerator JoinTimeoutCo()
+        {
+            float waited = 0f;
+            while (_joinWaiting && waited < 10f)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            if (_joinWaiting)
+            {
+                _joinWaiting = false;
+                var cb = _joinCallback;
+                _joinCallback = null;
+                cb?.Invoke(false, "匹配超时，请重试");
+            }
+        }
+
+        /// <summary>“再来一局”：旧房间由服务端 30 秒后回收，直接 join 会报
+        /// already_in_room；这里先全新重连（清掉旧房间号）再 join。</summary>
+        public void Rematch(Action<bool, string> cb)
+        {
+            if (_disposed) { cb(false, "对局已结束"); return; }
+            InRoom = false;
+            RoomId = null;
+            State = null;
+            NetworkClient.Instance.ReconnectFresh((ok) =>
+            {
+                if (!ok) { cb(false, "连接服务器失败"); return; }
+                Join(cb);
+            });
+        }
+
+        // ---------- 发操作（只转发，校验与算分全在服务端） ----------
+
+        public void SendSetMissing(int suit)
+        {
+            NetworkClient.Instance.SendRaw("{\"type\":\"set_missing\",\"suit\":" + suit + "}");
+        }
+
+        public void SendDiscard(int tile)
+        {
+            NetworkClient.Instance.SendRaw("{\"type\":\"discard\",\"tile\":" + tile + "}");
+        }
+
+        public void SendPeng()
+        {
+            NetworkClient.Instance.SendRaw("{\"type\":\"peng\"}");
+        }
+
+        public void SendGang(int tile)
+        {
+            NetworkClient.Instance.SendRaw("{\"type\":\"gang\",\"tile\":" + tile + "}");
+        }
+
+        public void SendHu()
+        {
+            NetworkClient.Instance.SendRaw("{\"type\":\"hu\"}");
+        }
+
+        public void SendPass()
+        {
+            NetworkClient.Instance.SendRaw("{\"type\":\"pass\"}");
+        }
+
+        // ---------- 收消息 ----------
+
+        private void HandleMessage(string json)
+        {
+            if (_disposed || string.IsNullOrEmpty(json)) return;
+            MsgTypeDto head = null;
+            try { head = JsonUtility.FromJson<MsgTypeDto>(json); } catch { return; }
+            if (head == null || string.IsNullOrEmpty(head.type)) return;
+            switch (head.type)
+            {
+                case "joined":
+                    try
+                    {
+                        var j = JsonUtility.FromJson<JoinedDto>(json);
+                        if (j != null && !string.IsNullOrEmpty(j.roomId))
+                        {
+                            RoomId = j.roomId;
+                            InRoom = true;
+                        }
+                    }
+                    catch { }
+                    if (_joinWaiting)
+                    {
+                        _joinWaiting = false;
+                        var cb = _joinCallback;
+                        _joinCallback = null;
+                        cb?.Invoke(true, "已进房");
+                    }
+                    break;
+                case "state":
+                    try
+                    {
+                        var s = JsonUtility.FromJson<GameStateDto>(json);
+                        if (s != null) ApplyState(s);
+                    }
+                    catch (Exception e) { Debug.LogWarning("[ServerGame] state 解析失败：" + e.Message); }
+                    break;
+                case "settlement":
+                    try
+                    {
+                        var s = JsonUtility.FromJson<SettlementDto>(json);
+                        if (s != null) ApplySettlement(s);
+                    }
+                    catch (Exception e) { Debug.LogWarning("[ServerGame] settlement 解析失败：" + e.Message); }
+                    break;
+                case "log":
+                    try
+                    {
+                        var l = JsonUtility.FromJson<LogDto>(json);
+                        if (l != null && !string.IsNullOrEmpty(l.message)) OnLog?.Invoke(l.message);
+                    }
+                    catch { }
+                    break;
+                case "error":
+                    try
+                    {
+                        var e = JsonUtility.FromJson<ErrorMsgDto>(json);
+                        string err = e != null ? e.error ?? "" : "";
+                        HandleError(err);
+                    }
+                    catch { }
+                    break;
+            }
+        }
+
+        private void HandleError(string err)
+        {
+            // already_in_room：旧房间未回收，全新重连一次再 join（只重试一次）。
+            if (err == "already_in_room" && _joinWaiting && !_joinRetried)
+            {
+                _joinRetried = true;
+                NetworkClient.Instance.ReconnectFresh((ok) =>
+                {
+                    if (_disposed) return;
+                    if (!ok)
+                    {
+                        _joinWaiting = false;
+                        var cb = _joinCallback;
+                        _joinCallback = null;
+                        cb?.Invoke(false, "连接服务器失败");
+                        return;
+                    }
+                    NetworkClient.Instance.SendRaw("{\"type\":\"join\"}");
+                });
+                return;
+            }
+            OnError?.Invoke(ServerErrorText(err));
+        }
+
+        private void ApplyState(GameStateDto s)
+        {
+            int prevHu = _lastHuCount;
+            State = s;
+            if (s.huCount >= 0) _lastHuCount = s.huCount;
+            // 胡牌数增加时 TableUI 播胡牌特效（用 OnStateChanged 触发方判断）。
+            if (prevHu >= 0 && s.huCount > prevHu) _huCountIncreased = true;
+            else _huCountIncreased = false;
+            if (s.log != null && s.log.Length > 0)
+            {
+                string last = s.log[s.log.Length - 1];
+                if (!string.IsNullOrEmpty(last)) OnLog?.Invoke(last);
+            }
+            OnStateChanged?.Invoke();
+        }
+
+        private bool _huCountIncreased;
+        public bool HuCountIncreased { get { return _huCountIncreased; } }
+
+        private void ApplySettlement(SettlementDto s)
+        {
+            LastMyBeans = s.myBeans;
+            var r = new SettlementResult();
+            r.wallExhausted = s.wallExhausted;
+            r.bankruptProtected = s.bankruptProtected;
+            r.reliefBeans = s.reliefBeans;
+            r.maxFan = s.maxFan;
+            if (s.seats != null)
+            {
+                for (int i = 0; i < s.seats.Length && i < GameManager.MaxPlayers; i++)
+                {
+                    var src = s.seats[i];
+                    r.seats[i] = new SeatSettlement
+                    {
+                        name = src.name,
+                        isHu = src.isHu,
+                        fanTypes = src.fanTypes != null ? new List<string>(src.fanTypes) : new List<string>(),
+                        huFan = src.huFan,
+                        gangZhi = src.gangZhi,
+                        gangWan = src.gangWan,
+                        gangAn = src.gangAn,
+                        gangScore = src.gangScore,
+                        gangPaid = src.gangPaid,
+                        chaJiao = src.chaJiao,
+                        huaZhu = src.huaZhu,
+                        beansDelta = src.beansDelta,
+                        isGangFlower = src.isGangFlower,
+                        isQiangGang = src.isQiangGang,
+                    };
+                }
+            }
+            // 结算面板显示的“本局收益”以服务端 myNetBeans 为准（与 seats[0] 一致）。
+            OnSettlement?.Invoke(r);
+            OnStateChanged?.Invoke();
+        }
+
+        /// <summary>服务端错误码 → 中文提示。未知码原样返回，不闪退。</summary>
+        public static string ServerErrorText(string code)
+        {
+            switch (code)
+            {
+                case "must_discard_missing_suit_first": return "定缺的牌要先打出去";
+                case "not_your_turn": return "还没轮到你出牌";
+                case "not_in_hand": return "手里没有这张牌";
+                case "not_in_room": return "还没进房间，请重新匹配";
+                case "already_in_room": return "已在房间中";
+                case "game_over": return "本局已结束";
+                case "auth_required": return "请先登录";
+                case "unauthorized": return "登录已过期，请重新进大厅";
+                case "invalid_missing_suit": return "定缺选择无效";
+                case "cannot_peng": return "现在不能碰";
+                case "cannot_gang": return "现在不能杠";
+                case "cannot_hu": return "现在不能胡";
+                case "unknown_type": return "未知消息类型";
+                case "bad_json": return "消息格式错误";
+                case "bad_message": return "消息格式错误";
+                default: return string.IsNullOrEmpty(code) ? "操作失败" : code;
+            }
+        }
+    }
+
+    /// <summary>服务端下发的操作选项（快照 options 字段的客户端视图）。</summary>
+    public class GameOptions
+    {
+        public bool CanHu;
+        public bool CanPeng;
+        public bool CanRobGang;
+        public bool AwaitingMissing;
+        public List<int> CanGangTiles = new List<int>();
+        public bool HasClaim { get { return CanHu || CanPeng || CanRobGang; } }
+    }
+}

@@ -211,6 +211,17 @@ var name = UiFactory.MakeText(_content, "Ex_" + p.id, p.name, 26, Palette.Ink);
 UiFactory.Place(name.GetComponent<RectTransform>(), -380, y, 380, 56);
 var buy = UiFactory.MakeButton(_content, "ExBuy_" + p.id, p.diamondCost + " 钻兑换", Palette.GoldBtn, () =>
 {
+if (GameModeManager.IsOnline)
+{
+SetStatus("正在兑换…");
+RechargeService.ExchangeOnline(p, _profile, (ok, msg) =>
+{
+SetStatus(msg);
+_refresh?.Invoke();
+if (_box!= null) RebuildContent();
+});
+return;
+}
 string msg;
 if (RechargeService.Exchange(p, _profile, out msg))
 {

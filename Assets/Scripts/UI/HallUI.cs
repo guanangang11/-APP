@@ -14,6 +14,7 @@ namespace ChuanYue.App
         private MailStore _mail = new MailStore();
         private UnityEngine.UI.Text _beansText;
         private UnityEngine.UI.Text _diamondsText;
+        private UnityEngine.UI.Text _connText;
         private GameObject _panelRoot;
 
         void Start()
@@ -27,6 +28,43 @@ namespace ChuanYue.App
             _panelRoot = new GameObject("Panels");
             _panelRoot.transform.SetParent(canvas.transform, false);
             RefreshCurrency();
+            // 联网：后台连服务器 + 登录（不阻塞大厅）；连上后拉服务端资料同步本地缓存。
+            NetworkClient.Instance.OnConnectionChanged += OnConnectionChanged;
+            UpdateConnText();
+            NetworkClient.Instance.EnsureConnectedAndLogin((ok, msg) =>
+            {
+                UpdateConnText();
+                if (!ok) return;
+                ApiClient.GetProfile((ok2, p) =>
+                {
+                    if (ok2 && p != null && p.user != null)
+                    {
+                        _profile.SyncFromServer(p.user);
+                        RefreshCurrency();
+                    }
+                });
+            });
+        }
+
+        void OnDestroy()
+        {
+            try { NetworkClient.Instance.OnConnectionChanged -= OnConnectionChanged; } catch { }
+        }
+
+        void OnConnectionChanged(ConnectionState state)
+        {
+            UpdateConnText();
+        }
+
+        /// <summary>连接状态显示：在线（绿）/ 离线（灰）/ 连接中…（黄）。</summary>
+        void UpdateConnText()
+        {
+            if (_connText == null) return;
+            var nc = NetworkClient.Instance;
+            if (nc.IsAuthed) { _connText.text = "在线"; _connText.color = Palette.GoldBtn; }
+            else if (nc.State == ConnectionState.Connecting || nc.State == ConnectionState.Reconnecting)
+            { _connText.text = "连接中…"; _connText.color = Color.yellow; }
+            else { _connText.text = "离线"; _connText.color = Color.gray; }
         }
 
         void BuildTopBar(GameObject canvas)
@@ -48,6 +86,9 @@ namespace ChuanYue.App
             // 激励视频广告入口：看广告领金币（分控 v2），放豆子旁边。
             var watchAd = UiFactory.MakeButton(canvas, "BtnWatchAd", "看广告领金币", Palette.GoldBtn, OpenWatchAd);
             UiFactory.Place(watchAd.GetComponent<RectTransform>(), -480, 450, 240, 60);
+            // 联网状态显示（在线 / 离线 / 连接中…），放广告按钮上方。
+            _connText = UiFactory.MakeText(canvas, "TxtConn", "离线", 26, Color.gray);
+            UiFactory.Place(_connText.GetComponent<RectTransform>(), -480, 500, 240, 50);
             _diamondsText = UiFactory.MakeText(canvas, "TxtDiamonds", "钻 0", 30, Palette.BlueBtn);
             UiFactory.Place(_diamondsText.GetComponent<RectTransform>(), 700, 500, 200, 50);
             var mail = UiFactory.MakeButton(canvas, "BtnMail", "邮件(" + _mail.Unread + ")", Palette.BlueBtn, OpenMail);
@@ -173,7 +214,48 @@ namespace ChuanYue.App
         {
             PlayerPrefs.SetString("cy_mode", mode);
             PlayerPrefs.Save();
-            SceneManager.LoadScene("Table");
+            // 已在线：直接联网开局。未在线：4 秒内尝试连接登录，
+            // 成功走联网，失败弹提示并自动用本地模式开局（不卡死）。
+            if (NetworkClient.Instance.IsAuthed)
+            {
+                GameModeManager.SetTargetMode(GameMode.Online);
+                SceneManager.LoadScene("Table");
+                return;
+            }
+            StartCoroutine(StartModeCo(mode));
+        }
+
+        private System.Collections.IEnumerator StartModeCo(string mode)
+        {
+            bool done = false;
+            bool ok = false;
+            NetworkClient.Instance.EnsureConnectedAndLogin((success, msg) =>
+            {
+                ok = success;
+                done = true;
+            });
+            float waited = 0f;
+            while (!done && waited < 4f)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            if (ok && NetworkClient.Instance.IsAuthed)
+            {
+                GameModeManager.SetTargetMode(GameMode.Online);
+                SceneManager.LoadScene("Table");
+                yield break;
+            }
+            // 连不上：提示一次，点“开始本地游戏”后用本地模式开局。
+            GameModeManager.SetTargetMode(GameMode.Local);
+            var box = Panels.OpenPanel(_panelRoot, "提示");
+            var body = UiFactory.MakeText(box, "Body", "服务器连接失败，已切换本地模式。\n本地模式照常开局，豆子与战绩只保存在本机。", 26, Palette.Ink);
+            UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 200);
+            var go = UiFactory.MakeButton(box, "BtnGoLocal", "开始本地游戏", Palette.GoldBtn, () =>
+            {
+                SceneManager.LoadScene("Table");
+            });
+            UiFactory.Place(go.GetComponent<RectTransform>(), 0, -180, 320, 80);
         }
 
         void OpenProfile() { Panels.ShowProfile(_panelRoot, _profile, RefreshCurrency); }
