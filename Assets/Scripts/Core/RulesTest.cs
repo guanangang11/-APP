@@ -277,27 +277,27 @@ namespace ChuanYue.App
         /// <summary>分控 v2：豆子均衡 + 前期强手牌。</summary>
         private static void TestFenKongV2()
         {
-            // 豆子均衡：基线 10000，10 局、无连胜连败，基础 Bias 0。
+            // 豆子均衡：基线 1 亿，10 局、无连胜连败，基础 Bias 0。
             var fk = new FenKong();
             fk.Restore(10, 0, 0);
-            fk.SetBeansState(20000, 10000);
+            fk.SetBeansState(200000000L, 100000000L);
             Eq(fk.BeansAdjust, -2, "豆子 2 倍基线修正 -2");
             Eq(fk.Bias, -2, "豆子 2 倍基线 Bias -2");
-            fk.SetBeansState(16000, 10000);
+            fk.SetBeansState(160000000L, 100000000L);
             Eq(fk.BeansAdjust, -1, "豆子 1.6 倍基线修正 -1");
             Eq(fk.Bias, -1, "豆子 1.6 倍基线 Bias -1");
-            fk.SetBeansState(5000, 10000);
+            fk.SetBeansState(50000000L, 100000000L);
             Eq(fk.BeansAdjust, 2, "豆子 0.5 倍基线修正 +2");
             Eq(fk.Bias, 2, "豆子 0.5 倍基线 Bias +2");
-            fk.SetBeansState(7000, 10000);
+            fk.SetBeansState(70000000L, 100000000L);
             Eq(fk.BeansAdjust, 1, "豆子 0.7 倍基线修正 +1");
-            fk.SetBeansState(10000, 10000);
+            fk.SetBeansState(100000000L, 100000000L);
             Eq(fk.BeansAdjust, 0, "豆子等于基线修正 0");
             Eq(fk.Bias, 0, "豆子等于基线 Bias 0");
             // 前 5 局不启动均衡（强手牌期）。
             var fkNew = new FenKong();
             fkNew.Restore(2, 0, 0);
-            fkNew.SetBeansState(30000, 10000);
+            fkNew.SetBeansState(300000000L, 100000000L);
             Eq(fkNew.BeansAdjust, 0, "前 5 局不做豆子均衡");
             Eq(fkNew.Bias, 2, "新手 Bias 仍为 2");
             // 连胜 5 局的基础 Bias -2（之前 >=3 先匹配导致 >=5 不可达，已修）。
@@ -305,16 +305,28 @@ namespace ChuanYue.App
             fkHard.Restore(10, 5, 0);
             Eq(fkHard.Bias, -2, "连胜 5 局 Bias -2");
             // 均衡与连胜叠加后钳制在 [-2,+2]。
-            fkHard.SetBeansState(20000, 10000);
+            fkHard.SetBeansState(200000000L, 100000000L);
             Eq(fkHard.Bias, -2, "连胜 + 赢太多仍钳制 -2");
             var fkEasy = new FenKong();
             fkEasy.Restore(10, 0, 3);
-            fkEasy.SetBeansState(5000, 10000);
+            fkEasy.SetBeansState(50000000L, 100000000L);
             Eq(fkEasy.Bias, 2, "连败 + 输太多仍钳制 +2");
             Check(ProfileStore.BeansBaselineKey == "cy_beans_baseline", "豆子基线键名");
-            Check(RewardedAdService.RewardBeans == 2000, "广告奖励 2000 豆");
+            Check(ProfileStore.DefaultBeans == 100000000L, "起始豆 1 亿");
+            Check(RewardedAdService.RewardBeans == 20000000L, "广告奖励 2000万豆");
             Check(RewardedAdService.DailyMax == 5, "广告每日上限 5 次");
             Check(RewardedAdService.CountKeyPrefix == "cy_ad_count_", "广告计数键前缀");
+            // 经济数量级：万/亿显示 + 破产补助档位。
+            Check(BeansFormat.Format(8500000000L) == "85亿", "85亿显示");
+            Check(BeansFormat.Format(320000000L) == "3.2亿", "3.2亿显示");
+            Check(BeansFormat.Format(5000000L) == "500万", "500万显示");
+            Check(BeansFormat.Format(15000L) == "1.5万", "1.5万显示");
+            Check(BeansFormat.Format(9999L) == "9999", "万以下原数显示");
+            Check(BeansFormat.Format(-5000000L) == "-500万", "负数显示");
+            Check(FenKong.ReliefTiers.Length == 6, "破产补助 6 档");
+            Check(FenKong.ReliefTiers[0] == 5000000L && FenKong.ReliefTiers[5] == 50000L, "补助档位 500万~5万");
+            Check(FenKong.ReliefBeans(new System.Random(1), false) > 0, "补助抽档为正");
+            Check(FenKong.ReliefBeans(new System.Random(1), true) == FenKong.ReliefBeans(new System.Random(1), false) * 2, "分享翻倍");
 
             // 前期强手牌：多种子抽查（13 张成型、14 张不成胡、5 局后不发）。
             var rng = new System.Random(20261204);

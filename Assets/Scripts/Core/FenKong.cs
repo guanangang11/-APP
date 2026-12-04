@@ -64,11 +64,28 @@ namespace ChuanYue.Mahjong
             }
         }
 
-        public void RecordResult(bool won, int netBeans)
+        public void RecordResult(bool won, long netBeans)
         {
             GamesPlayed++;
             if (won) { ConsecutiveWins++; ConsecutiveLosses = 0; }
             else { ConsecutiveLosses++; ConsecutiveWins = 0; }
+        }
+
+        /// <summary>破产补助（原版 ResReliefPayment，REA 报告 §3.4/§4.4）：
+        /// 豆子 6 档 500/355/100/30/10/5，按“万”为单位理解：
+        /// 500万 / 355万 / 100万 / 30万 / 10万 / 5万，分享后翻倍。
+        /// 权重相等，随机抽一档。</summary>
+        public static readonly long[] ReliefTiers = new long[]
+        {
+            5000000L, 3550000L, 1000000L, 300000L, 100000L, 50000L,
+        };
+
+        /// <summary>抽一档破产补助。share=true（分享）时翻倍。</summary>
+        public static long ReliefBeans(Random rng, bool share)
+        {
+            if (rng == null) rng = new Random();
+            long v = ReliefTiers[rng.Next(ReliefTiers.Length)];
+            return share ? v * 2 : v;
         }
 
         /// <summary>
@@ -77,8 +94,9 @@ namespace ChuanYue.Mahjong
         /// 赢太多（豆子远高于基线）→ 修正为负（bot 变强、好牌变少）；
         /// 输太多（豆子远低于基线）→ 修正为正（好牌变多、bot 变弱）。
         /// 仅 GamesPlayed &gt;= 5 后生效，前 5 局是强手牌期，不参与均衡。
+        /// 豆子与基线都是 long（原版量级：基线 1 亿），比值阈值不变。
         /// </summary>
-        public void SetBeansState(int beans, int baseline)
+        public void SetBeansState(long beans, long baseline)
         {
             _beansAdjust = 0;
             _beansAdjustActive = false;

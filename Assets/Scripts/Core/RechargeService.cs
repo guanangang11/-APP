@@ -13,7 +13,7 @@ namespace ChuanYue.App
         public string productName;
         public int priceCents;       // 实付金额（美分）；兑换类为 0
         public string currency;      // "beans" / "diamonds"
-        public int amountGranted;    // 实际到账数（已含首充双倍）
+        public long amountGranted;   // 实际到账数（已含首充双倍）。long：85 亿豆超 int32 上限。
         public string channel;       // Simulated / AppleIAP / GooglePlay / Exchange
         public string status;        // success / cancelled / failed
         public string time;          // yyyy-MM-dd HH:mm
@@ -72,7 +72,7 @@ namespace ChuanYue.App
 
         /// <summary>购买一个充值商品。成功发货后调用 onDone(true, 到账数)。</summary>
         public static void Buy(RechargeProduct product, PaymentChannel channel,
-            GameObject uiRoot, ProfileStore profile, Action<bool, int, string> onDone)
+            GameObject uiRoot, ProfileStore profile, Action<bool, long, string> onDone)
         {
             if (product == null || product.priceCents <= 0)
             {
@@ -90,9 +90,9 @@ namespace ChuanYue.App
                     onDone(false, 0, result != null ? result.message : "支付失败");
                     return;
                 }
-                int granted = Fulfill(product, profile);
+                long granted = Fulfill(product, profile);
                 Record(product, channel.ToString(), granted, "success", orderId);
-                onDone(true, granted, "支付成功，已到账 " + granted + (product.currency == RechargeCurrency.Beans ? " 豆" : " 钻"));
+                onDone(true, granted, "支付成功，已到账 " + (product.currency == RechargeCurrency.Beans ? BeansFormat.Format(granted) + " 豆" : granted + " 钻"));
             });
         }
 
@@ -124,22 +124,22 @@ namespace ChuanYue.App
                 status = "success",
                 time = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
             });
-            message = "已兑换 " + product.amount + " 豆";
+            message = "已兑换 " + BeansFormat.Format(product.amount) + " 豆";
             return true;
         }
 
         /// <summary>发货：首充双倍只生效一次，用完即记 cy_first_&lt;id&gt;。</summary>
-        private static int Fulfill(RechargeProduct product, ProfileStore profile)
+        private static long Fulfill(RechargeProduct product, ProfileStore profile)
         {
             bool first = RechargeCatalog.CanFirstDouble(product.id);
-            int granted = first ? product.amount * 2 : product.amount;
+            long granted = first ? product.amount * 2 : product.amount;
             if (product.currency == RechargeCurrency.Beans) profile.AddBeans(granted);
-            else profile.AddDiamonds(granted);
+            else profile.AddDiamonds((int)granted);
             if (first) RechargeCatalog.MarkFirstDoubleUsed(product.id);
             return granted;
         }
 
-        private static void Record(RechargeProduct product, string channel, int granted, string status, string orderId)
+        private static void Record(RechargeProduct product, string channel, long granted, string status, string orderId)
         {
             OrderStore.Add(new OrderRecord
             {

@@ -126,7 +126,7 @@ namespace ChuanYue.App
 
         void RefreshCurrency()
         {
-            if (_beansText != null) _beansText.text = "豆 " + _profile.Beans;
+            if (_beansText != null) _beansText.text = "豆 " + BeansFormat.Format(_profile.Beans);
             if (_diamondsText != null) _diamondsText.text = "钻 " + _profile.Diamonds;
         }
 

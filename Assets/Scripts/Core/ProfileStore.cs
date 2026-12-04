@@ -5,7 +5,11 @@ using UnityEngine;
 namespace ChuanYue.App
 {
     /// <summary>Local profile + virtual currency. Beans/diamonds are virtual only,
-    /// no real-money purchase of gambling credit, no cash-out.</summary>
+    /// no real-money purchase of gambling credit, no cash-out.
+    /// 经济数量级（2026-12-04 用户纠正）：原版豆子以万/亿为单位
+    /// （REA 报告 §4.3/§5.2：propId 15 以亿发放，商品奖励 10亿/300亿），
+    /// 起始豆 1 亿。豆子余额用 long（Int64）：85 亿已超 int32 上限 21.47 亿。
+    /// PlayerPrefs 没有 GetLong，豆子用字符串存 long（见 GetLong/SetLong）。</summary>
     public class ProfileStore
     {
         public const string BeansKey = "cy_beans";
@@ -21,31 +25,59 @@ namespace ChuanYue.App
         // 豆子基线键名（分控 v2：首次进游戏的豆子数，之后固定不变）。
         public const string BeansBaselineKey = "cy_beans_baseline";
 
+        /// <summary>起始豆子：1 亿（原版量级，×10000 放大前是 10000）。</summary>
+        public const long DefaultBeans = 100000000L;
+
+        /// <summary>PlayerPrefs 没有 GetLong：long 用字符串存。
+        /// 读：先读字符串；为空时读旧 int 键（老版本）并迁移；都没有时返回默认值。</summary>
+        private static long GetLong(string key, long def)
+        {
+            string s = PlayerPrefs.GetString(key, "");
+            if (!string.IsNullOrEmpty(s))
+            {
+                long v;
+                if (long.TryParse(s, out v)) return v;
+            }
+            int old = PlayerPrefs.GetInt(key, -1);
+            if (old >= 0)
+            {
+                SetLong(key, old);
+                return old;
+            }
+            return def;
+        }
+
+        private static void SetLong(string key, long v)
+        {
+            PlayerPrefs.SetString(key, v.ToString());
+            PlayerPrefs.Save();
+        }
+
         /// <summary>豆子基线：首次进游戏时的豆子数，之后固定不变。
         /// 分控 v2 用它衡量玩家豆子的偏离，做赢一局输一局的均衡调节。
-        /// 首次读取时以当前豆子数初始化（豆子为 0 时按默认 10000 计，避免基线为 0）。
+        /// 首次读取时以当前豆子数初始化（豆子为 0 时按默认 1 亿计，避免基线为 0）。
         /// 老玩家升级后首次进游戏的豆子数即为基线。</summary>
-        public int BeansBaseline
+        public long BeansBaseline
         {
             get
             {
-                int v = PlayerPrefs.GetInt(BeansBaselineKey, -1);
+                long v = GetLong(BeansBaselineKey, -1);
                 if (v < 0)
                 {
-                    v = Beans > 0 ? Beans : 10000;
-                    PlayerPrefs.SetInt(BeansBaselineKey, v);
-                    PlayerPrefs.Save();
+                    v = Beans > 0 ? Beans : DefaultBeans;
+                    SetLong(BeansBaselineKey, v);
                 }
                 return v;
             }
         }
 
-        public int Beans { get { return PlayerPrefs.GetInt(BeansKey, 10000); } }
+        public long Beans { get { return GetLong(BeansKey, DefaultBeans); } }
         public int Diamonds { get { return PlayerPrefs.GetInt(DiamondsKey, 0); } }
         public int Level { get { return PlayerPrefs.GetInt(LevelKey, 1); } }
         public string PlayerName { get { return PlayerPrefs.GetString(NameKey, "川悦牌友"); } }
 
-        public void AddBeans(int n) { PlayerPrefs.SetInt(BeansKey, Math.Max(0, Beans + n)); PlayerPrefs.Save(); }
+        public void AddBeans(long n) { SetLong(BeansKey, Math.Max(0L, Beans + n)); }
+        public void SetBeans(long v) { SetLong(BeansKey, Math.Max(0L, v)); }
         public void AddDiamonds(int n) { PlayerPrefs.SetInt(DiamondsKey, Math.Max(0, Diamonds + n)); PlayerPrefs.Save(); }
         public void SetName(string n) { PlayerPrefs.SetString(NameKey, n); PlayerPrefs.Save(); }
 
@@ -78,12 +110,13 @@ namespace ChuanYue.App
     public class TaskDef
     {
         public string id; public string title; public string desc;
-        public int target; public int rewardBeans; public int progress;
+        public int target; public long rewardBeans; public int progress;
         public bool claimed;
         public bool Done { get { return progress >= target; } }
     }
 
-    /// <summary>Daily tasks + achievements, driven by real gameplay events.</summary>
+    /// <summary>Daily tasks + achievements, driven by real gameplay events.
+    /// 奖励已按原版量级 ×10000 放大（500 豆 → 500万豆，以此类推）。</summary>
     public class TaskStore
     {
         public List<TaskDef> Tasks { get; private set; }
@@ -91,13 +124,13 @@ namespace ChuanYue.App
         {
             Tasks = new List<TaskDef>
             {
-                new TaskDef { id="play1", title="对局达人", desc="完成 1 局血战到底", target=1, rewardBeans=500 },
-                new TaskDef { id="play3", title="连战三局", desc="完成 3 局对局", target=3, rewardBeans=1200 },
-                new TaskDef { id="hu1", title="胡牌高手", desc="胡牌 1 次", target=1, rewardBeans=800 },
-                new TaskDef { id="gang1", title="杠上开花", desc="杠牌 1 次", target=1, rewardBeans=800 },
-                new TaskDef { id="win1", title="首胜", desc="赢下 1 局", target=1, rewardBeans=1000 },
-                new TaskDef { id="chajiao1", title="查叫高手", desc="查叫/查花猪赔付 1 次", target=1, rewardBeans=800 },
-                new TaskDef { id="bankrupt1", title="东山再起", desc="触发 1 次破产保护", target=1, rewardBeans=2000 },
+                new TaskDef { id="play1", title="对局达人", desc="完成 1 局血战到底", target=1, rewardBeans=5000000L },
+                new TaskDef { id="play3", title="连战三局", desc="完成 3 局对局", target=3, rewardBeans=12000000L },
+                new TaskDef { id="hu1", title="胡牌高手", desc="胡牌 1 次", target=1, rewardBeans=8000000L },
+                new TaskDef { id="gang1", title="杠上开花", desc="杠牌 1 次", target=1, rewardBeans=8000000L },
+                new TaskDef { id="win1", title="首胜", desc="赢下 1 局", target=1, rewardBeans=10000000L },
+                new TaskDef { id="chajiao1", title="查叫高手", desc="查叫/查花猪赔付 1 次", target=1, rewardBeans=8000000L },
+                new TaskDef { id="bankrupt1", title="东山再起", desc="触发 1 次破产保护", target=1, rewardBeans=20000000L },
             };
             Load();
         }
@@ -143,7 +176,7 @@ namespace ChuanYue.App
     public class MailItem
     {
         public string id; public string title; public string body;
-        public int rewardBeans; public bool read; public bool claimed;
+        public long rewardBeans; public bool read; public bool claimed;
     }
 
     public class MailStore
@@ -153,8 +186,8 @@ namespace ChuanYue.App
         {
             Mails = new List<MailItem>
             {
-                new MailItem { id="welcome", title="欢迎来到川悦麻将", body="新人见面礼，祝你把把胡牌！", rewardBeans=2000 },
-                new MailItem { id="daily", title="每日登录奖励", body="今日登录奖励已到账，请查收。", rewardBeans=1000 },
+                new MailItem { id="welcome", title="欢迎来到川悦麻将", body="新人见面礼，祝你把把胡牌！", rewardBeans=20000000L },
+                new MailItem { id="daily", title="每日登录奖励", body="今日登录奖励已到账，请查收。", rewardBeans=10000000L },
             };
         }
         public int Unread { get { int n = 0; foreach (var m in Mails) if (!m.read) n++; return n; } }

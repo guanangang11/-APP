@@ -17,7 +17,7 @@ namespace ChuanYue.App
     public class RewardedAdResult
     {
         public RewardedAdStatus status;
-        public int rewardBeans;
+        public long rewardBeans;
         public string message;
         public bool IsSuccess { get { return status == RewardedAdStatus.Success; } }
     }
@@ -55,9 +55,9 @@ namespace ChuanYue.App
                 yield break;
             }
             var box = Panels.OpenPanel(uiRoot, "观看广告");
-            var body = UiFactory.MakeText(box, "Body", "模拟广告（测试）\n观看 15 秒广告可领取 " + RewardedAdService.RewardBeans + " 豆。\n真实广告接通前不产生真实广告展示。", 26, Palette.Ink);
+            var body = UiFactory.MakeText(box, "Body", "模拟广告（测试）\n观看 15 秒广告可领取 " + BeansFormat.Format(RewardedAdService.RewardBeans) + " 豆。\n真实广告接通前不产生真实广告展示。", 26, Palette.Ink);
             UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 260);
-            var ok = UiFactory.MakeButton(box, "BtnWatchAd", "观看并领取 " + RewardedAdService.RewardBeans + " 豆", Palette.GoldBtn, () =>
+            var ok = UiFactory.MakeButton(box, "BtnWatchAd", "观看并领取 " + BeansFormat.Format(RewardedAdService.RewardBeans) + " 豆", Palette.GoldBtn, () =>
             {
                 UnityEngine.Object.Destroy(box.transform.parent.gameObject);
                 onResult(new RewardedAdResult { status = RewardedAdStatus.Success, rewardBeans = RewardedAdService.RewardBeans, message = "广告观看完成" });
@@ -135,11 +135,12 @@ namespace ChuanYue.App
     }
 
     /// <summary>激励视频广告服务：每日上限、发奖、记数。
-    /// 奖励：每次看完广告得 2000 豆，每日上限 5 次（PlayerPrefs 记 cy_ad_count_yyyyMMdd）。
-    /// 发奖只在广告回调成功后做；次数用完或无可用广告时直接失败，不扣次数。</summary>
+    /// 奖励：每次看完广告得 2000万豆，每日上限 5 次（PlayerPrefs 记 cy_ad_count_yyyyMMdd）。
+    /// 原版量级 ×10000（放大前是 2000 豆）。发奖只在广告回调成功后做；
+    /// 次数用完或无可用广告时直接失败，不扣次数。</summary>
     public static class RewardedAdService
     {
-        public const int RewardBeans = 2000;
+        public const long RewardBeans = 20000000L;
         public const int DailyMax = 5;
         public const string CountKeyPrefix = "cy_ad_count_";
 
@@ -169,11 +170,11 @@ namespace ChuanYue.App
                     onDone(false, result != null ? result.message : "广告播放失败");
                     return;
                 }
-                int granted = result.rewardBeans > 0 ? result.rewardBeans : RewardBeans;
+                long granted = result.rewardBeans > 0 ? result.rewardBeans : RewardBeans;
                 profile.AddBeans(granted);
                 PlayerPrefs.SetInt(TodayKey(), WatchedToday() + 1);
                 PlayerPrefs.Save();
-                onDone(true, "已领取 " + granted + " 豆（今日还可看 " + RemainingToday() + " 次）。");
+                onDone(true, "已领取 " + BeansFormat.Format(granted) + " 豆（今日还可看 " + RemainingToday() + " 次）。");
             });
         }
     }

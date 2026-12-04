@@ -37,15 +37,15 @@ BuildContent();
 }
 
 /// <summary>余额不足引导：豆子不够时弹提示，两个选项并排——
-/// 左“看广告领 2000 豆”（免费，调激励广告），右“充值钻石”（进充值面板，钻石可兑换豆子）。
+/// 左“看广告领 2000万豆”（免费，调激励广告），右“充值钻石”（进充值面板，钻石可兑换豆子）。
 /// TableUI（结算后）、HallUI（豆子旁的 + 号）调用。</summary>
 public static void ShopPrompt(GameObject parent, ProfileStore profile, System.Action refresh, string reason)
 {
 var box = Panels.OpenPanel(parent, "豆子不足");
-var body = UiFactory.MakeText(box, "Body", reason + "\n当前豆子：" + profile.Beans + "，领金币或充值后可继续游戏。\n虚拟货币，不可提现。", 26, Palette.Ink);
+var body = UiFactory.MakeText(box, "Body", reason + "\n当前豆子：" + BeansFormat.Format(profile.Beans) + "，领金币或充值后可继续游戏。\n虚拟货币，不可提现。", 26, Palette.Ink);
 UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 260);
 int remain = RewardedAdService.RemainingToday();
-string adLabel = remain > 0 ? "看广告领 2000 豆（剩 " + remain + " 次）" : "今日广告已领完";
+string adLabel = remain > 0 ? "看广告领 " + BeansFormat.Format(RewardedAdService.RewardBeans) + " 豆（剩 " + remain + " 次）" : "今日广告已领完";
 var ad = UiFactory.MakeButton(box, "BtnWatchAd", adLabel, Palette.GoldBtn, () =>
 {
 RewardedAdService.WatchAd(parent, profile, (ok, msg) =>
@@ -118,7 +118,7 @@ RefreshBalance();
 private static void RefreshBalance()
 {
 if (_balanceText!= null && _profile!= null)
-_balanceText.text = "豆 " + _profile.Beans + " 钻 " + _profile.Diamonds;
+_balanceText.text = "豆 " + BeansFormat.Format(_profile.Beans) + " 钻 " + _profile.Diamonds;
 }
 
 private static void BuildContent()

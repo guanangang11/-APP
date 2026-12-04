@@ -127,14 +127,15 @@ namespace ChuanYue.App
             Panels.ShowSettlement(gameObject, _game.GetSettlement(),
                 () => { SceneManager.LoadScene("Table"); },
                 () => { SceneManager.LoadScene("Hall"); });
-            // 结算后豆子不足（低于一局底注 5 倍）时提示充值，只弹一次。
+            // 结算后豆子不足（低于一局底分 5 倍 = 1000万）时提示充值，只弹一次。
             if (!_rechargePromptShown)
             {
                 var profile = new ProfileStore();
-                if (profile.Beans < 1000)
+                long lowThreshold = GameManager.BaseScore * 5;
+                if (profile.Beans < lowThreshold)
                 {
                     _rechargePromptShown = true;
-                    RechargePanel.ShopPrompt(gameObject, profile, null, "本局结束，豆子不足 1000。");
+                    RechargePanel.ShopPrompt(gameObject, profile, null, "本局结束，豆子不足 " + BeansFormat.Format(lowThreshold) + "。");
                 }
             }
         }

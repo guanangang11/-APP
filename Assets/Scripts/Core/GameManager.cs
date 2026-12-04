@@ -19,7 +19,7 @@ namespace ChuanYue.App
         public SeatState state = SeatState.Playing;
         public int gangScore;
         public int huFan;
-        public int beans;
+        public long beans;
         public BotBrain brain;
         // 杠分明细（刮风下雨）：直杠/弯杠/暗杠分开记。
         public int gangZhiScore;
@@ -34,8 +34,8 @@ namespace ChuanYue.App
         public List<string> fanTypes = new List<string>();
         public bool isGangFlower;
         public bool isQiangGang;
-        // 本局豆子净增减（结算时算出）。
-        public int netBeans;
+        // 本局豆子净增减（结算时算出）。long：底分 200万，单局输赢可达上千万。
+        public long netBeans;
         public void AddTile(int t) { hand.Add(t); counts[t]++; }
         public void RemoveTile(int t) { hand.Remove(t); counts[t]--; }
         public void SortHand() { hand.Sort(); }
@@ -55,7 +55,7 @@ namespace ChuanYue.App
         public int gangPaid;
         public int chaJiao;
         public int huaZhu;
-        public int beansDelta;
+        public long beansDelta;
         public bool isGangFlower;
         public bool isQiangGang;
     }
@@ -66,13 +66,14 @@ namespace ChuanYue.App
         public SeatSettlement[] seats = new SeatSettlement[GameManager.MaxPlayers];
         public bool wallExhausted;
         public bool bankruptProtected;
+        public long reliefBeans;
         public int maxFan;
     }
 
     /// <summary>血战到底 game session. One human + three bots, always.</summary>
     public class GameManager : MonoBehaviour
     {
-        public const int BaseScore = 200;   // 普通场底分 200 (from the recording)
+        public const long BaseScore = 2000000L;   // 普通场底分 200万（原版量级，×10000 放大前是 200）
         public const int MaxPlayers = 4;
 
         public Seat[] seats = new Seat[MaxPlayers];
@@ -149,7 +150,7 @@ namespace ChuanYue.App
             RebuildCounts(seats[0]);
             for (int s = 0; s < 4; s++) seats[s].SortHand();
             currentSeat = 0;
-            Log("开局：" + modeName + "，底分 " + BaseScore + "，分控 Bias " + fenKong.Bias);
+            Log("开局：" + modeName + "，底分 " + BeansFormat.Format(BaseScore) + "，分控 Bias " + fenKong.Bias);
             OnStateChanged?.Invoke();
         }
 
@@ -162,7 +163,7 @@ namespace ChuanYue.App
 
         private Seat MakeSeat(string name, bool bot, int idx)
         {
-            var s = new Seat { name = name, isBot = bot, isHuman = !bot, beans = 10000 };
+            var s = new Seat { name = name, isBot = bot, isHuman = !bot, beans = bot ? ProfileStore.DefaultBeans : profile.Beans };
             if (bot) s.brain = new BotBrain(1000 + idx * 77, BotPersonality.ForName(name));
             return s;
         }
@@ -613,22 +614,31 @@ namespace ChuanYue.App
             }
             // 每家净豆子：杠分 - 杠赔付 + 胡番 + 查叫/查花猪。
             bool bankrupt = false;
+            long relief = 0;
             for (int i = 0; i < 4; i++)
             {
                 var s = seats[i];
-                s.netBeans = (s.gangScore - s.gangPaid) * BaseScore
-                    + (s.state == SeatState.Hu ? s.huFan * BaseScore : 0)
-                    + (s.chaJiaoDelta + s.huaZhuDelta) * BaseScore;
+                s.netBeans = (long)(s.gangScore - s.gangPaid) * BaseScore
+                    + (s.state == SeatState.Hu ? (long)s.huFan * BaseScore : 0)
+                    + (long)(s.chaJiaoDelta + s.huaZhuDelta) * BaseScore;
             }
-            int humanNet = seats[0].netBeans;
-            if (profile.Beans + humanNet < 0)
+            long oldBeans = profile.Beans;
+            long humanNet = seats[0].netBeans;
+            if (oldBeans + humanNet < 0)
             {
-                // 破产保护：豆子按 0 记，只记日志和任务事件，不自动发豆。
+                // 破产保护：按 ResReliefPayment 档位自动发补助豆
+                // （500万/355万/100万/30万/10万/5万，随机一档），不再是扣到 0 就完事。
                 bankrupt = true;
-                Log("破产保护触发：本局扣分已按 0 记");
+                relief = FenKong.ReliefBeans(_rng, false);
+                profile.SetBeans(relief);
+                seats[0].netBeans = relief - oldBeans;   // 结算面板显示实际豆子变化
+                Log("破产保护触发：补助 " + BeansFormat.Format(relief) + " 豆");
                 tasks.Record("bankrupt");
             }
-            profile.AddBeans(humanNet);
+            else
+            {
+                profile.AddBeans(humanNet);
+            }
             profile.AddExp(20);
             tasks.Record("game");
             if (seats[0].state == SeatState.Hu) tasks.Record("win");
@@ -636,12 +646,14 @@ namespace ChuanYue.App
             // 分控：写持久化计数（重启不丢失）。
             profile.SaveFenKong(fenKong);
             _bankruptProtected = bankrupt;
-            Log("对局结束，本局收益 " + humanNet + " 豆");
+            _reliefGranted = relief;
+            Log("对局结束，本局收益 " + BeansFormat.Format(humanNet) + " 豆");
             OnStateChanged?.Invoke();
         }
 
         private int _lastMaxFan = 1;
         private bool _bankruptProtected;
+        private long _reliefGranted;
 
         /// <summary>结构化结算数据（供结算面板分项列出）。</summary>
         public SettlementResult GetSettlement()
@@ -649,6 +661,7 @@ namespace ChuanYue.App
             var r = new SettlementResult();
             r.wallExhausted = wallPos >= wall.Length;
             r.bankruptProtected = _bankruptProtected;
+            r.reliefBeans = _reliefGranted;
             r.maxFan = _lastMaxFan;
             for (int i = 0; i < 4; i++)
             {
@@ -693,10 +706,11 @@ namespace ChuanYue.App
                 if (s.gangPaid > 0) parts.Add("杠赔付 -" + s.gangPaid + " 番");
                 if (s.chaJiao != 0) parts.Add("查叫 " + (s.chaJiao > 0 ? "+" : "") + s.chaJiao + " 番");
                 if (s.huaZhu != 0) parts.Add("查花猪 " + (s.huaZhu > 0 ? "+" : "") + s.huaZhu + " 番");
-                parts.Add((s.beansDelta >= 0 ? "+" : "") + s.beansDelta + " 豆");
+                string delta = s.beansDelta >= 0 ? "+" + BeansFormat.Format(s.beansDelta) : BeansFormat.Format(s.beansDelta);
+                parts.Add(delta + " 豆");
                 lines.Add(string.Join("，", parts.ToArray()));
             }
-            if (r.bankruptProtected) lines.Add("破产保护：本局扣分已按 0 记");
+            if (r.bankruptProtected) lines.Add("破产补助：+" + BeansFormat.Format(r.reliefBeans) + " 豆");
             return string.Join("\n", lines.ToArray());
         }
     }

@@ -67,7 +67,7 @@ namespace ChuanYue.App
         public static void ShowProfile(GameObject parent, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, "个人资料");
-            Body(box, p.PlayerName + "\n等级 Lv" + p.Level + "\n豆 " + p.Beans + "\n钻 " + p.Diamonds);
+            Body(box, p.PlayerName + "\n等级 Lv" + p.Level + "\n豆 " + BeansFormat.Format(p.Beans) + "\n钻 " + p.Diamonds);
             var rename = UiFactory.MakeButton(box, "BtnRename", "改名", Palette.GoldBtn, () => {
                 p.SetName("川悦牌友" + Random.Range(1000, 9999)); refresh();
                 Object.Destroy(box.transform.parent.gameObject);
@@ -80,7 +80,7 @@ namespace ChuanYue.App
             var box = OpenPanel(parent, "邮件");
             string lines = "";
             foreach (var m in mail.Mails)
-                lines += (m.read ? "✓ " : "● ") + m.title + "（+" + m.rewardBeans + " 豆）" + (m.claimed ? " 已领" : "") + "\n";
+                lines += (m.read ? "✓ " : "● ") + m.title + "（+" + BeansFormat.Format(m.rewardBeans) + " 豆）" + (m.claimed ? " 已领" : "") + "\n";
             Body(box, lines == "" ? "没有新邮件" : lines);
             var claim = UiFactory.MakeButton(box, "BtnClaimAll", "一键领取", Palette.GoldBtn, () => {
                 foreach (var m in mail.Mails) mail.Claim(m, p);
@@ -94,7 +94,7 @@ namespace ChuanYue.App
             var box = OpenPanel(parent, "会员");
             Body(box, "会员：每月登录奖励、专属头像框。\n当前：未开通。开通需 30 钻/月（虚拟道具，不可提现）。");
             var buy = UiFactory.MakeButton(box, "BtnBuyMember", "开通会员（30 钻）", Palette.GoldBtn, () => {
-                if (p.Diamonds >= 30) { p.AddDiamonds(-30); p.AddBeans(3000); refresh(); }
+                if (p.Diamonds >= 30) { p.AddDiamonds(-30); p.AddBeans(30000000L); refresh(); }
                 Object.Destroy(box.transform.parent.gameObject);
             });
             UiFactory.Place(buy.GetComponent<RectTransform>(), 0, -220, 280, 80);
@@ -105,7 +105,7 @@ namespace ChuanYue.App
             var box = OpenPanel(parent, "背包");
             Body(box, "道具：换牌卡 ×2（对局内可使用）、表情包 ×5。\n点击使用会立即生效并扣除数量。");
             var use = UiFactory.MakeButton(box, "BtnUse", "使用换牌卡", Palette.GoldBtn, () => {
-                p.AddBeans(100); refresh(); Object.Destroy(box.transform.parent.gameObject);
+                p.AddBeans(1000000L); refresh(); Object.Destroy(box.transform.parent.gameObject);
             });
             UiFactory.Place(use.GetComponent<RectTransform>(), 0, -220, 220, 80);
         }
@@ -113,9 +113,9 @@ namespace ChuanYue.App
         public static void ShowShop(GameObject parent, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, "商城");
-            Body(box, "豆兑换（虚拟货币，不可提现）：\n1000亿豆 = 10 钻\n3000亿豆 = 30 钻\n6000亿豆 = 60 钻\n1万亿豆 = 100 钻");
-            var buy = UiFactory.MakeButton(box, "BtnBuy1000", "兑换 1000亿豆（10 钻）", Palette.GoldBtn, () => {
-                if (p.Diamonds >= 10) { p.AddDiamonds(-10); p.AddBeans(1000); refresh(); }
+            Body(box, "豆兑换（虚拟货币，不可提现）：\n1000万豆 = 10 钻\n3000万豆 = 30 钻\n6000万豆 = 60 钻\n1亿豆 = 100 钻");
+            var buy = UiFactory.MakeButton(box, "BtnBuy1000", "兑换 1000万豆（10 钻）", Palette.GoldBtn, () => {
+                if (p.Diamonds >= 10) { p.AddDiamonds(-10); p.AddBeans(10000000L); refresh(); }
                 Object.Destroy(box.transform.parent.gameObject);
             });
             UiFactory.Place(buy.GetComponent<RectTransform>(), 0, -220, 320, 80);
@@ -126,7 +126,7 @@ namespace ChuanYue.App
             var box = OpenPanel(parent, "任务 / 成就");
             string lines = "";
             foreach (var t in tasks.Tasks)
-                lines += t.title + " " + t.progress + "/" + t.target + "  +" + t.rewardBeans + " 豆" +
+                lines += t.title + " " + t.progress + "/" + t.target + "  +" + BeansFormat.Format(t.rewardBeans) + " 豆" +
                          (t.claimed ? " 已领" : t.Done ? " 可领" : "") + "\n";
             Body(box, lines);
             var claim = UiFactory.MakeButton(box, "BtnClaim", "领取已完成奖励", Palette.GoldBtn, () => {
@@ -139,7 +139,7 @@ namespace ChuanYue.App
         public static void ShowRank(GameObject parent)
         {
             var box = OpenPanel(parent, "排行");
-            Body(box, "本周豆王榜（人机榜单，每日刷新）：\n1. 川妹子  128400 亿\n2. 老茶客  96200 亿\n3. 幺鸡哥  87100 亿\n4. 你  " + new ProfileStore().Beans + " 豆");
+            Body(box, "本周豆王榜（人机榜单，每日刷新）：\n1. 川妹子  128400 亿\n2. 老茶客  96200 亿\n3. 幺鸡哥  87100 亿\n4. 你  " + BeansFormat.Format(new ProfileStore().Beans) + " 豆");
         }
 
         public static void ShowSettings(GameObject parent)
@@ -203,7 +203,7 @@ namespace ChuanYue.App
             var box = OpenPanel(parent, "赛季手册");
             Body(box, "S17 赛季：完成任务提升赛季等级，领取豆奖励。\n当前进度按任务完成度计算。");
             var claim = UiFactory.MakeButton(box, "BtnSeasonClaim", "领取赛季奖励", Palette.GoldBtn, () => {
-                p.AddBeans(500); Object.Destroy(box.transform.parent.gameObject);
+                p.AddBeans(5000000L); Object.Destroy(box.transform.parent.gameObject);
             });
             UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 240, 80);
         }
@@ -211,9 +211,9 @@ namespace ChuanYue.App
         public static void ShowActivity(GameObject parent, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, "活动");
-            Body(box, "今日活动：登录即领 1000 豆（每天一次）。");
-            var claim = UiFactory.MakeButton(box, "BtnActClaim", "领取 1000 豆", Palette.GoldBtn, () => {
-                p.AddBeans(1000); refresh(); Object.Destroy(box.transform.parent.gameObject);
+            Body(box, "今日活动：登录即领 1000万豆（每天一次）。");
+            var claim = UiFactory.MakeButton(box, "BtnActClaim", "领取 1000万豆", Palette.GoldBtn, () => {
+                p.AddBeans(10000000L); refresh(); Object.Destroy(box.transform.parent.gameObject);
             });
             UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 240, 80);
         }
@@ -221,9 +221,9 @@ namespace ChuanYue.App
         public static void ShowMonthCard(GameObject parent, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, "月卡");
-            Body(box, "月卡：每天领 500 豆，共 30 天。开通需 60 钻（虚拟道具）。");
+            Body(box, "月卡：每天领 500万豆，共 30 天。开通需 60 钻（虚拟道具）。");
             var buy = UiFactory.MakeButton(box, "BtnMonthBuy", "开通月卡（60 钻）", Palette.GoldBtn, () => {
-                if (p.Diamonds >= 60) { p.AddDiamonds(-60); p.AddBeans(500); refresh(); }
+                if (p.Diamonds >= 60) { p.AddDiamonds(-60); p.AddBeans(5000000L); refresh(); }
                 Object.Destroy(box.transform.parent.gameObject);
             });
             UiFactory.Place(buy.GetComponent<RectTransform>(), 0, -220, 260, 80);
@@ -258,11 +258,12 @@ namespace ChuanYue.App
                 if (s.gangPaid > 0) parts.Add("杠赔付 -" + s.gangPaid + " 番");
                 if (s.chaJiao != 0) parts.Add("查叫 " + (s.chaJiao > 0 ? "+" : "") + s.chaJiao + " 番");
                 if (s.huaZhu != 0) parts.Add("查花猪 " + (s.huaZhu > 0 ? "+" : "") + s.huaZhu + " 番");
-                parts.Add((s.beansDelta >= 0 ? "+" : "") + s.beansDelta + " 豆");
+                string delta = s.beansDelta >= 0 ? "+" + BeansFormat.Format(s.beansDelta) : BeansFormat.Format(s.beansDelta);
+                parts.Add(delta + " 豆");
                 lines.Add(string.Join("，", parts.ToArray()));
             }
             if (r.wallExhausted) lines.Add("牌墙已摸完（查叫/查花猪已结算）");
-            if (r.bankruptProtected) lines.Add("破产保护：本局扣分已按 0 记");
+            if (r.bankruptProtected) lines.Add("破产补助：+" + BeansFormat.Format(r.reliefBeans) + " 豆");
             Body(box, string.Join("\n", lines.ToArray()));
             var a = UiFactory.MakeButton(box, "BtnAgain", "再来一局", Palette.GoldBtn, () => again());
             UiFactory.Place(a.GetComponent<RectTransform>(), -180, -220, 220, 80);
