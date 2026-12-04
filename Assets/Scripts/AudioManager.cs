@@ -1,0 +1,185 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace ChuanYue.App
+{
+    /// <summary>Audio for the clone: sound effects + looping BGM, all
+    /// procedurally generated WAVs under Resources/Audio (no original
+    /// audio copied). Singleton, created lazily on first use, survives
+    /// scene loads. Every clip load has a null fallback: missing audio is
+    /// silent, never an error, so audio can never break the build.
+    /// Preferences (keys already used by the settings panel):
+    /// cy_sfx = sound effects on/off (default 1),
+    /// cy_music = music on/off (default 1).
+    /// The scenes ship no AudioListener, so this manager adds one when
+    /// none exists and yields it if a later scene brings its own.</summary>
+    public class AudioManager : MonoBehaviour
+    {
+        public const string SfxKey = "cy_sfx";
+        public const string BgmKey = "cy_music";
+
+        public const string LobbyBgm = "lobby_bgm";
+        public const string TableBgm = "table_bgm";
+
+        private static AudioManager _instance;
+        private static bool _quitting;
+
+        private AudioSource _sfx;
+        private AudioSource _bgm;
+        private AudioListener _ownListener;
+        private string _wantedBgm;
+        private float _bgmVolume = 0.5f;
+
+        public static bool SfxEnabled => PlayerPrefs.GetInt(SfxKey, 1) == 1;
+        public static bool BgmEnabled => PlayerPrefs.GetInt(BgmKey, 1) == 1;
+
+        public static AudioManager Instance
+        {
+            get
+            {
+                if (_instance == null && !_quitting)
+                {
+                    var go = new GameObject("AudioManager");
+                    _instance = go.AddComponent<AudioManager>();
+                }
+                return _instance;
+            }
+        }
+
+        void Awake()
+        {
+            if (_instance != null && _instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            _instance = this;
+            DontDestroyOnLoad(gameObject);
+            _sfx = gameObject.AddComponent<AudioSource>();
+            _sfx.playOnAwake = false;
+            _bgm = gameObject.AddComponent<AudioSource>();
+            _bgm.playOnAwake = false;
+            _bgm.loop = true;
+            EnsureListener();
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        void OnDestroy()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+        }
+
+        void OnApplicationQuit()
+        {
+            _quitting = true;
+        }
+
+        // The Hall / Table scenes ship no AudioListener; without one nothing
+        // is heard. Prefer a listener the scene already has; only add our
+        // own when none exists, and yield it if a later scene brings one.
+        private void EnsureListener()
+        {
+            if (FindObjectOfType<AudioListener>() != null) return;
+            _ownListener = gameObject.AddComponent<AudioListener>();
+        }
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            var listeners = FindObjectsOfType<AudioListener>();
+            if (_ownListener != null && listeners.Length > 1)
+            {
+                Destroy(_ownListener);
+                _ownListener = null;
+            }
+            else if (listeners.Length == 0)
+            {
+                EnsureListener();
+            }
+        }
+
+        private static AudioClip LoadClip(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            return Resources.Load<AudioClip>("Audio/" + name);
+        }
+
+        private void PlaySfx(string name, float volume = 1f)
+        {
+            if (!SfxEnabled || _sfx == null) return;
+            var clip = LoadClip(name);
+            if (clip == null) return; // missing clip: stay silent
+            _sfx.PlayOneShot(clip, volume);
+        }
+
+        private void PlayBgm(string name, float volume)
+        {
+            _wantedBgm = name;
+            _bgmVolume = volume;
+            if (_bgm == null) return;
+            if (!BgmEnabled || string.IsNullOrEmpty(name))
+            {
+                _bgm.Stop();
+                return;
+            }
+            if (_bgm.isPlaying && _bgm.clip != null && _bgm.clip.name == name)
+                return;
+            var clip = LoadClip(name);
+            if (clip == null)
+            {
+                _bgm.Stop();
+                return; // missing clip: stay silent
+            }
+            _bgm.clip = clip;
+            _bgm.volume = volume;
+            _bgm.Play();
+        }
+
+        // ---- sound effects (static API for UI / game code) ----
+        public static void PlayClick() => Instance?.PlaySfx("button_click", 0.9f);
+        public static void PlayTile() => Instance?.PlaySfx("tile_click", 1f);
+        public static void PlayTilePick() => Instance?.PlaySfx("tile_pick", 1f);
+        public static void PlayPeng() => Instance?.PlaySfx("peng", 1f);
+        public static void PlayGang() => Instance?.PlaySfx("gang", 1f);
+        public static void PlayHu() => Instance?.PlaySfx("hu", 1f);
+        public static void PlayWin() => Instance?.PlaySfx("win", 1f);
+        public static void PlayLose() => Instance?.PlaySfx("lose", 1f);
+        public static void PlayDeal() => Instance?.PlaySfx("deal", 1f);
+        public static void PlayCountdown() => Instance?.PlaySfx("countdown", 1f);
+        public static void PlayCoin() => Instance?.PlaySfx("coin", 1f);
+        public static void PlayChatPop() => Instance?.PlaySfx("chat_pop", 0.9f);
+
+        // ---- background music ----
+        public static void PlayBgmLobby() => Instance?.PlayBgm(LobbyBgm, 0.5f);
+        public static void PlayBgmTable() => Instance?.PlayBgm(TableBgm, 0.4f);
+
+        public static void StopBgm()
+        {
+            var m = Instance;
+            if (m == null) return;
+            m._wantedBgm = null;
+            if (m._bgm != null) m._bgm.Stop();
+        }
+
+        /// <summary>Re-apply the music preference to the wanted track, e.g.
+        /// after the settings panel toggles cy_music.</summary>
+        public static void RefreshBgm()
+        {
+            var m = Instance;
+            if (m == null || string.IsNullOrEmpty(m._wantedBgm)) return;
+            m.PlayBgm(m._wantedBgm, m._bgmVolume);
+        }
+
+        public static void SetSfxEnabled(bool on)
+        {
+            PlayerPrefs.SetInt(SfxKey, on ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public static void SetBgmEnabled(bool on)
+        {
+            PlayerPrefs.SetInt(BgmKey, on ? 1 : 0);
+            PlayerPrefs.Save();
+            RefreshBgm();
+        }
+    }
+}

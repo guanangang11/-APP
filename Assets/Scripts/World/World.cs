@@ -9,6 +9,7 @@ namespace ChuanYue.App
     {
         void Start()
         {
+            AudioManager.PlayBgmLobby();
             Camera.main.backgroundColor = Palette.SkyLight;
             Camera.main.clearFlags = CameraClearFlags.SolidColor;
             BuildFloor();
@@ -177,6 +178,7 @@ namespace ChuanYue.App
     {
         void Start()
         {
+            AudioManager.PlayBgmTable();
             var felt = new Material(Shader.Find("Standard"));
             felt.color = Palette.TableFelt;
             felt.SetFloat("_Glossiness", 0.15f);
