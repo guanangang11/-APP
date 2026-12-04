@@ -12,6 +12,7 @@ namespace ChuanYue.App
             Camera.main.backgroundColor = Palette.SkyLight;
             Camera.main.clearFlags = CameraClearFlags.SolidColor;
             BuildFloor();
+            BuildSkyBackdrop();
             BuildGinkgo(-9, 0, -4);
             BuildGinkgo(9, 0, -4);
             BuildGinkgo(-11, 0, 3);
@@ -31,9 +32,36 @@ namespace ChuanYue.App
             floor.name = "MarbleFloor";
             floor.transform.localScale = new Vector3(3, 1, 2);
             var mat = new Material(Shader.Find("Standard"));
-            mat.color = Palette.Marble;
+            var marble = HallArt.MarbleFloor;
+            if (marble != null)
+            {
+                mat.mainTexture = marble;
+                mat.mainTextureScale = new Vector2(3, 2);
+                mat.color = Color.white;
+            }
+            else
+            {
+                mat.color = Palette.Marble;
+            }
             mat.SetFloat("_Glossiness", 0.35f);
             floor.GetComponent<Renderer>().material = mat;
+        }
+
+        void BuildSkyBackdrop()
+        {
+            // Own painted sky + misty mountains on a backdrop quad at the far
+            // end of the lobby (camera looks from z=-9 toward +z). Unlit so it
+            // stays bright; its pale base blends into the marble floor.
+            var sky = HallArt.HallSky;
+            if (sky == null) return;
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "SkyBackdrop";
+            quad.transform.position = new Vector3(0, 10, 14);
+            quad.transform.rotation = Quaternion.Euler(0, 180, 0);
+            quad.transform.localScale = new Vector3(60, 28, 1);
+            var mat = new Material(Shader.Find("Unlit/Texture"));
+            mat.mainTexture = sky;
+            quad.GetComponent<Renderer>().material = mat;
         }
 
         void BuildGinkgo(float x, float y, float z)

@@ -19,13 +19,32 @@ namespace ChuanYue.App
             var box = new GameObject("Box");
             box.transform.SetParent(root.transform, false);
             var bi = box.AddComponent<Image>();
-            bi.color = Palette.PopupBg;
+            var panelBg = HallArt.PanelBg;
+            if (panelBg != null)
+            {
+                bi.sprite = panelBg;
+                bi.type = Image.Type.Sliced;
+                bi.color = Color.white;
+            }
+            else
+            {
+                bi.color = Palette.PopupBg;
+            }
             var brt = bi.GetComponent<RectTransform>();
             UiFactory.Place(brt, 0, 0, 1200, 700);
             var head = new GameObject("Head");
             head.transform.SetParent(box.transform, false);
             var hi = head.AddComponent<Image>();
-            hi.color = Palette.PopupTop;
+            var panelHead = HallArt.PanelHead;
+            if (panelHead != null)
+            {
+                hi.sprite = panelHead;
+                hi.color = Color.white;
+            }
+            else
+            {
+                hi.color = Palette.PopupTop;
+            }
             var hrt = hi.GetComponent<RectTransform>();
             hrt.anchorMin = new Vector2(0, 1); hrt.anchorMax = new Vector2(1, 1);
             hrt.offsetMin = new Vector2(0, -80); hrt.offsetMax = new Vector2(0, 0);

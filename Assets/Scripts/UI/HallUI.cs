@@ -31,7 +31,8 @@ namespace ChuanYue.App
 
         void BuildTopBar(GameObject canvas)
         {
-            var avatar = UiFactory.MakeButton(canvas, "BtnAvatar", "头像", Palette.BlueBtn, OpenProfile);
+            var avatar = UiFactory.MakeButton(canvas, "BtnAvatar", "头像", Palette.BlueBtn, OpenProfile,
+                HallArt.AvatarFrame);
             UiFactory.Place(avatar.GetComponent<RectTransform>(), -1050, 480, 120, 120);
             var name = UiFactory.MakeText(canvas, "TxtName", _profile.PlayerName + "  Lv" + _profile.Level, 30, Color.white);
             UiFactory.Place(name.GetComponent<RectTransform>(), -900, 500, 260, 50);
@@ -56,7 +57,8 @@ namespace ChuanYue.App
                 string m = modes[i];
                 var b = UiFactory.MakeButton(canvas, "Mode_" + m, m + (m == "血战到底" || m == "长春麻将" ? "\n排位" : "\n娱乐"),
                     m == "血战到底" ? Palette.GoldBtn : Palette.BlueBtn,
-                    () => StartMode(m));
+                    () => StartMode(m),
+                    m == "血战到底" ? HallArt.BtnCardGold : HallArt.BtnCardBlue);
                 UiFactory.Place(b.GetComponent<RectTransform>(), 750 + (i % 2) * 320, 220 - (i / 2) * 260, 300, 220);
             }
             var more = UiFactory.MakeButton(canvas, "BtnMoreModes", "+ 更多玩法", Palette.PopupTop, OpenModeSelect);
@@ -81,17 +83,20 @@ namespace ChuanYue.App
 
         void BuildBottomBar(GameObject canvas)
         {
-            var items = new Dictionary<string, System.Action>
+            // (label, action, icon) in display order.
+            var items = new (string, System.Action, Sprite)[]
             {
-                { "福利", OpenTasks }, { "图鉴", OpenAtlas }, { "排行", OpenRank },
-                { "客服", OpenSupport }, { "更多", OpenMore },
+                ("福利", OpenTasks, HallArt.IconGift),
+                ("图鉴", OpenAtlas, HallArt.IconBook),
+                ("排行", OpenRank, HallArt.IconTrophy),
+                ("客服", OpenSupport, HallArt.IconHeadset),
+                ("更多", OpenMore, HallArt.IconGrid),
             };
-            int i = 0;
-            foreach (var kv in items)
+            for (int i = 0; i < items.Length; i++)
             {
-                var b = UiFactory.MakeButton(canvas, "Bottom_" + kv.Key, kv.Key, Palette.PopupTop, kv.Value);
+                var b = UiFactory.MakeButton(canvas, "Bottom_" + items[i].Item1, items[i].Item1,
+                    Palette.PopupTop, items[i].Item2, null, items[i].Item3);
                 UiFactory.Place(b.GetComponent<RectTransform>(), -400 + i * 200, -480, 170, 70);
-                i++;
             }
         }
 

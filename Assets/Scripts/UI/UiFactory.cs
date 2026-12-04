@@ -41,20 +41,47 @@ namespace ChuanYue.App
         }
 
         public static Button MakeButton(GameObject parent, string name, string label,
-            Color bg, System.Action onClick)
+            Color bg, System.Action onClick, Sprite sprite = null, Sprite icon = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent.transform, false);
             var img = go.AddComponent<Image>();
-            img.color = bg;
+            if (sprite == null) sprite = HallArt.ForColor(bg);
+            if (sprite != null)
+            {
+                // Textured button: show the sprite's own colours. Sliced keeps the
+                // rounded corners crisp when the button is not the sprite's size;
+                // with a zero border (import not run yet) Sliced falls back to Simple.
+                img.sprite = sprite;
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
+            }
+            else
+            {
+                img.color = bg;
+            }
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = img;
             var txt = MakeText(go, "Label", label, 28, Color.white);
             var rt = txt.GetComponent<RectTransform>();
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            if (icon != null)
+            {
+                // Small glyph at the left; the label keeps the remaining width.
+                var ic = new GameObject("Icon");
+                ic.transform.SetParent(go.transform, false);
+                var ii = ic.AddComponent<Image>();
+                ii.sprite = icon;
+                ii.color = Color.white;
+                var irt = ii.GetComponent<RectTransform>();
+                irt.anchorMin = new Vector2(0, 0.5f); irt.anchorMax = new Vector2(0, 0.5f);
+                irt.anchoredPosition = new Vector2(30, 0);
+                irt.sizeDelta = new Vector2(44, 44);
+                rt.offsetMin = new Vector2(56, 0);
+            }
             var glow = go.AddComponent<ButtonGlow>();
-            glow.baseColor = bg;
+            glow.baseColor = sprite != null ? Color.white : bg;
             btn.onClick.AddListener(() => onClick?.Invoke());
             return btn;
         }
