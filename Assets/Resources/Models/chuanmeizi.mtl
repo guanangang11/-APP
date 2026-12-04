@@ -1,0 +1,73 @@
+# ChuanYue Mahjong procedural character materials: chuanmeizi
+newmtl skin
+Ka 0.949 0.769 0.608
+Kd 0.949 0.769 0.608
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_albedo.png
+
+newmtl hair
+Ka 0.102 0.102 0.133
+Kd 0.102 0.102 0.133
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_albedo.png
+
+newmtl top
+Ka 0.753 0.224 0.169
+Kd 0.753 0.224 0.169
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_albedo.png
+
+newmtl bottom
+Ka 0.663 0.196 0.149
+Kd 0.663 0.196 0.149
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_albedo.png
+
+newmtl shoes
+Ka 0.165 0.165 0.180
+Kd 0.165 0.165 0.180
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_albedo.png
+
+newmtl accessory
+Ka 0.831 0.627 0.090
+Kd 0.831 0.627 0.090
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_albedo.png
+
+newmtl gold
+Ka 0.969 0.835 0.427
+Kd 0.969 0.835 0.427
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_albedo.png
+
+newmtl face
+Ka 0.949 0.769 0.608
+Kd 0.949 0.769 0.608
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd chuanmeizi_face.png
+

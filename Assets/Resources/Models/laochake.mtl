@@ -1,0 +1,73 @@
+# ChuanYue Mahjong procedural character materials: laochake
+newmtl skin
+Ka 0.910 0.725 0.541
+Kd 0.910 0.725 0.541
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_albedo.png
+
+newmtl hair
+Ka 0.137 0.137 0.165
+Kd 0.137 0.137 0.165
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_albedo.png
+
+newmtl top
+Ka 0.180 0.431 0.416
+Kd 0.180 0.431 0.416
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_albedo.png
+
+newmtl bottom
+Ka 0.137 0.165 0.227
+Kd 0.137 0.165 0.227
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_albedo.png
+
+newmtl shoes
+Ka 0.149 0.149 0.165
+Kd 0.149 0.149 0.165
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_albedo.png
+
+newmtl accessory
+Ka 0.961 0.949 0.918
+Kd 0.961 0.949 0.918
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_albedo.png
+
+newmtl gold
+Ka 0.969 0.835 0.427
+Kd 0.969 0.835 0.427
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_albedo.png
+
+newmtl face
+Ka 0.910 0.725 0.541
+Kd 0.910 0.725 0.541
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd laochake_face.png
+
