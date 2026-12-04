@@ -45,6 +45,9 @@ namespace ChuanYue.App
             UiFactory.Place(_beansText.GetComponent<RectTransform>(), -900, 450, 260, 50);
             var addBeans = UiFactory.MakeButton(canvas, "BtnAddBeans", "＋", Palette.GoldBtn, OpenShopPrompt);
             UiFactory.Place(addBeans.GetComponent<RectTransform>(), -740, 450, 60, 60);
+            // 激励视频广告入口：看广告领金币（分控 v2），放豆子旁边。
+            var watchAd = UiFactory.MakeButton(canvas, "BtnWatchAd", "看广告领金币", Palette.GoldBtn, OpenWatchAd);
+            UiFactory.Place(watchAd.GetComponent<RectTransform>(), -480, 450, 240, 60);
             _diamondsText = UiFactory.MakeText(canvas, "TxtDiamonds", "钻 0", 30, Palette.BlueBtn);
             UiFactory.Place(_diamondsText.GetComponent<RectTransform>(), 700, 500, 200, 50);
             var mail = UiFactory.MakeButton(canvas, "BtnMail", "邮件(" + _mail.Unread + ")", Palette.BlueBtn, OpenMail);
@@ -179,6 +182,14 @@ namespace ChuanYue.App
         void OpenBag() { Panels.ShowBag(_panelRoot, _profile, RefreshCurrency); }
         void OpenShop() { RechargePanel.Show(_panelRoot, _profile, RefreshCurrency); }
         void OpenShopPrompt() { RechargePanel.ShopPrompt(_panelRoot, _profile, RefreshCurrency, "豆子不足，去充值补充。"); }
+        void OpenWatchAd()
+        {
+            RewardedAdService.WatchAd(_panelRoot, _profile, (ok, msg) =>
+            {
+                RefreshCurrency();
+                RechargePanel.ShowAdReward(_panelRoot, msg);
+            });
+        }
         void OpenTasks() { Panels.ShowTasks(_panelRoot, _tasks, _profile, RefreshCurrency); }
         void OpenRank() { Panels.ShowRank(_panelRoot); }
         void OpenSettings() { Panels.ShowSettings(_panelRoot); }

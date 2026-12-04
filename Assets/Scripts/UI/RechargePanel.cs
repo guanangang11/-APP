@@ -36,24 +36,57 @@ BuildTabs();
 BuildContent();
 }
 
-/// <summary>余额不足引导：豆子不够时弹提示，点“去充值”进充值面板。
+/// <summary>余额不足引导：豆子不够时弹提示，两个选项并排——
+/// 左“看广告领 2000 豆”（免费，调激励广告），右“充值钻石”（进充值面板，钻石可兑换豆子）。
 /// TableUI（结算后）、HallUI（豆子旁的 + 号）调用。</summary>
 public static void ShopPrompt(GameObject parent, ProfileStore profile, System.Action refresh, string reason)
 {
 var box = Panels.OpenPanel(parent, "豆子不足");
-var body = UiFactory.MakeText(box, "Body", reason + "\n当前豆子：" + profile.Beans + "，充值后可继续游戏。\n虚拟货币，不可提现。", 26, Palette.Ink);
+var body = UiFactory.MakeText(box, "Body", reason + "\n当前豆子：" + profile.Beans + "，领金币或充值后可继续游戏。\n虚拟货币，不可提现。", 26, Palette.Ink);
 UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 260);
-var go = UiFactory.MakeButton(box, "BtnGoRecharge", "去充值", Palette.GoldBtn, () =>
+int remain = RewardedAdService.RemainingToday();
+string adLabel = remain > 0 ? "看广告领 2000 豆（剩 " + remain + " 次）" : "今日广告已领完";
+var ad = UiFactory.MakeButton(box, "BtnWatchAd", adLabel, Palette.GoldBtn, () =>
+{
+RewardedAdService.WatchAd(parent, profile, (ok, msg) =>
+{
+if (ok)
+{
+Object.Destroy(box.transform.parent.gameObject);
+refresh?.Invoke();
+ShowAdReward(parent, msg);
+}
+else
+{
+ShowAdReward(parent, msg);
+}
+});
+});
+UiFactory.Place(ad.GetComponent<RectTransform>(), -260, -220, 440, 80);
+var go = UiFactory.MakeButton(box, "BtnGoRecharge", "充值钻石", Palette.GoldBtn, () =>
 {
 Object.Destroy(box.transform.parent.gameObject);
 Show(parent, profile, refresh);
 });
-UiFactory.Place(go.GetComponent<RectTransform>(), -180, -220, 220, 80);
+UiFactory.Place(go.GetComponent<RectTransform>(), 260, -220, 440, 80);
 var later = UiFactory.MakeButton(box, "BtnLater", "以后再说", Palette.BlueBtn, () =>
 {
 Object.Destroy(box.transform.parent.gameObject);
 });
-UiFactory.Place(later.GetComponent<RectTransform>(), 180, -220, 220, 80);
+UiFactory.Place(later.GetComponent<RectTransform>(), 0, -310, 220, 56);
+}
+
+/// <summary>看广告领奖后的结果提示（大厅广告按钮与 ShopPrompt 共用）。</summary>
+public static void ShowAdReward(GameObject parent, string msg)
+{
+var box = Panels.OpenPanel(parent, "领取金币");
+var body = UiFactory.MakeText(box, "Body", msg, 26, Palette.Ink);
+UiFactory.Place(body.GetComponent<RectTransform>(), 0, 40, 1000, 260);
+var ok = UiFactory.MakeButton(box, "BtnOk", "好的", Palette.GoldBtn, () =>
+{
+Object.Destroy(box.transform.parent.gameObject);
+});
+UiFactory.Place(ok.GetComponent<RectTransform>(), 0, -220, 220, 80);
 }
 
 private static PaymentChannel DefaultChannel()

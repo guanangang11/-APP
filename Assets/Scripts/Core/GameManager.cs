@@ -123,6 +123,8 @@ namespace ChuanYue.App
             for (int i = 0; i < 4; i++) _lastDrawnTile[i] = -1;
             // 分控：读持久化计数（重启不丢失）。
             profile.LoadFenKong(fenKong);
+            // 分控 v2：豆子均衡基线（首次进游戏的豆子数，之后固定）。
+            fenKong.SetBeansState(profile.Beans, profile.BeansBaseline);
             string[] botNames = { "川妹子", "老茶客", "幺鸡哥" };
             seats[0] = MakeSeat(profile.PlayerName, false, 0);
             for (int i = 1; i < 4; i++) seats[i] = MakeSeat(botNames[i - 1], true, i);
@@ -138,11 +140,24 @@ namespace ChuanYue.App
             _dealing = false;
             seats[0].missingSuit = 0;
             for (int s = 1; s < 4; s++) seats[s].missingSuit = WeakestSuit(seats[s]);
+            // 分控 v2：前 5 局发强手牌（返回定缺花色建议，玩家仍可在牌桌改定缺）。
+            int strongSuit = fenKong.DealStrongHand(seats[0].hand, wall, wallPos, _rng);
+            if (strongSuit >= 0) seats[0].missingSuit = strongSuit;
             fenKong.NudgeOpeningHand(seats[0].hand, _rng);
+            // 换牌后重算张数：DealStrongHand / NudgeOpeningHand 直接改手牌列表，
+            // 发牌时累计的 counts 会过期（Nudge 之前也有此问题）。
+            RebuildCounts(seats[0]);
             for (int s = 0; s < 4; s++) seats[s].SortHand();
             currentSeat = 0;
-            Log("开局：" + modeName + "，底分 " + BaseScore);
+            Log("开局：" + modeName + "，底分 " + BaseScore + "，分控 Bias " + fenKong.Bias);
             OnStateChanged?.Invoke();
+        }
+
+        /// <summary>按手牌列表重算 counts（换牌/微调后调用）。</summary>
+        private void RebuildCounts(Seat s)
+        {
+            System.Array.Clear(s.counts, 0, s.counts.Length);
+            foreach (int t in s.hand) s.counts[t]++;
         }
 
         private Seat MakeSeat(string name, bool bot, int idx)

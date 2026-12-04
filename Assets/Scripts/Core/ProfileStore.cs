@@ -18,6 +18,28 @@ namespace ChuanYue.App
         public const string FenKongWinsKey = "cy_fk_wins";
         public const string FenKongLossesKey = "cy_fk_losses";
 
+        // 豆子基线键名（分控 v2：首次进游戏的豆子数，之后固定不变）。
+        public const string BeansBaselineKey = "cy_beans_baseline";
+
+        /// <summary>豆子基线：首次进游戏时的豆子数，之后固定不变。
+        /// 分控 v2 用它衡量玩家豆子的偏离，做赢一局输一局的均衡调节。
+        /// 首次读取时以当前豆子数初始化（豆子为 0 时按默认 10000 计，避免基线为 0）。
+        /// 老玩家升级后首次进游戏的豆子数即为基线。</summary>
+        public int BeansBaseline
+        {
+            get
+            {
+                int v = PlayerPrefs.GetInt(BeansBaselineKey, -1);
+                if (v < 0)
+                {
+                    v = Beans > 0 ? Beans : 10000;
+                    PlayerPrefs.SetInt(BeansBaselineKey, v);
+                    PlayerPrefs.Save();
+                }
+                return v;
+            }
+        }
+
         public int Beans { get { return PlayerPrefs.GetInt(BeansKey, 10000); } }
         public int Diamonds { get { return PlayerPrefs.GetInt(DiamondsKey, 0); } }
         public int Level { get { return PlayerPrefs.GetInt(LevelKey, 1); } }

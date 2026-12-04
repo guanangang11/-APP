@@ -43,6 +43,7 @@ namespace ChuanYue.App
             TestHuaZhuSettlement();
             TestQiangGang();
             TestFenKongPersistence();
+            TestFenKongV2();
             TestBotPersonality();
             string summary = string.Format("规则自测：通过 {0}，失败 {1}", _passed, _failed);
             if (_failed > 0)
@@ -271,6 +272,92 @@ namespace ChuanYue.App
             PlayerPrefs.SetInt(ProfileStore.FenKongWinsKey, ow);
             PlayerPrefs.SetInt(ProfileStore.FenKongLossesKey, ol);
             PlayerPrefs.Save();
+        }
+
+        /// <summary>分控 v2：豆子均衡 + 前期强手牌。</summary>
+        private static void TestFenKongV2()
+        {
+            // 豆子均衡：基线 10000，10 局、无连胜连败，基础 Bias 0。
+            var fk = new FenKong();
+            fk.Restore(10, 0, 0);
+            fk.SetBeansState(20000, 10000);
+            Eq(fk.BeansAdjust, -2, "豆子 2 倍基线修正 -2");
+            Eq(fk.Bias, -2, "豆子 2 倍基线 Bias -2");
+            fk.SetBeansState(16000, 10000);
+            Eq(fk.BeansAdjust, -1, "豆子 1.6 倍基线修正 -1");
+            Eq(fk.Bias, -1, "豆子 1.6 倍基线 Bias -1");
+            fk.SetBeansState(5000, 10000);
+            Eq(fk.BeansAdjust, 2, "豆子 0.5 倍基线修正 +2");
+            Eq(fk.Bias, 2, "豆子 0.5 倍基线 Bias +2");
+            fk.SetBeansState(7000, 10000);
+            Eq(fk.BeansAdjust, 1, "豆子 0.7 倍基线修正 +1");
+            fk.SetBeansState(10000, 10000);
+            Eq(fk.BeansAdjust, 0, "豆子等于基线修正 0");
+            Eq(fk.Bias, 0, "豆子等于基线 Bias 0");
+            // 前 5 局不启动均衡（强手牌期）。
+            var fkNew = new FenKong();
+            fkNew.Restore(2, 0, 0);
+            fkNew.SetBeansState(30000, 10000);
+            Eq(fkNew.BeansAdjust, 0, "前 5 局不做豆子均衡");
+            Eq(fkNew.Bias, 2, "新手 Bias 仍为 2");
+            // 连胜 5 局的基础 Bias -2（之前 >=3 先匹配导致 >=5 不可达，已修）。
+            var fkHard = new FenKong();
+            fkHard.Restore(10, 5, 0);
+            Eq(fkHard.Bias, -2, "连胜 5 局 Bias -2");
+            // 均衡与连胜叠加后钳制在 [-2,+2]。
+            fkHard.SetBeansState(20000, 10000);
+            Eq(fkHard.Bias, -2, "连胜 + 赢太多仍钳制 -2");
+            var fkEasy = new FenKong();
+            fkEasy.Restore(10, 0, 3);
+            fkEasy.SetBeansState(5000, 10000);
+            Eq(fkEasy.Bias, 2, "连败 + 输太多仍钳制 +2");
+            Check(ProfileStore.BeansBaselineKey == "cy_beans_baseline", "豆子基线键名");
+            Check(RewardedAdService.RewardBeans == 2000, "广告奖励 2000 豆");
+            Check(RewardedAdService.DailyMax == 5, "广告每日上限 5 次");
+            Check(RewardedAdService.CountKeyPrefix == "cy_ad_count_", "广告计数键前缀");
+
+            // 前期强手牌：多种子抽查（13 张成型、14 张不成胡、5 局后不发）。
+            var rng = new System.Random(20261204);
+            for (int trial = 0; trial < 60; trial++)
+            {
+                var wall = MahjongRules.NewWall(rng);
+                var hand = new List<int>();
+                for (int i = 0; i < 13; i++) hand.Add(wall[i]);
+                var fk2 = new FenKong();
+                fk2.Restore(trial % 5, 0, 0);   // 0~4 局，强手牌期
+                int discardSuit = fk2.DealStrongHand(hand, wall, 13, rng);
+                Check(discardSuit >= 0 && discardSuit < 3, "强手牌返回定缺花色 trial " + trial);
+                var counts = new int[Tile.Kinds];
+                foreach (int t in hand) counts[t]++;
+                int pairs = 0;
+                for (int t = 0; t < Tile.Kinds; t++) if (counts[t] >= 2) pairs++;
+                int maxSuit = 0;
+                for (int s = 0; s < 3; s++)
+                {
+                    int n = 0;
+                    for (int t = s * 9; t < s * 9 + 9; t++) n += counts[t];
+                    if (n > maxSuit) maxSuit = n;
+                }
+                bool tenpai = MahjongRules.IsTenpai(counts, discardSuit);
+                Check(pairs >= 1 && (pairs >= 2 || tenpai || maxSuit >= 10),
+                    "强手牌成型（对子/听牌/清一色方向）trial " + trial);
+                Check(!MahjongRules.IsHu(counts), "13 张强手牌不成胡 trial " + trial);
+                // 14 张（庄家多 1 张）绝不成胡。
+                var hand14 = new List<int>(hand);
+                hand14.Add(wall[13]);
+                var fk3 = new FenKong();
+                fk3.Restore(trial % 5, 0, 0);
+                fk3.DealStrongHand(hand14, wall, 14, rng);
+                var counts14 = new int[Tile.Kinds];
+                foreach (int t in hand14) counts14[t]++;
+                Check(!MahjongRules.IsHu(counts14), "14 张强手牌不成胡（防天胡）trial " + trial);
+            }
+            var fkOld = new FenKong();
+            fkOld.Restore(5, 0, 0);
+            var wallOld = MahjongRules.NewWall(new System.Random(7));
+            var handOld = new List<int>();
+            for (int i = 0; i < 13; i++) handOld.Add(wallOld[i]);
+            Eq(fkOld.DealStrongHand(handOld, wallOld, 13, new System.Random(7)), -1, "5 局后不发强手牌");
         }
 
         private static void TestBotPersonality()
