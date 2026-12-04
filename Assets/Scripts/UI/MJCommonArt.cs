@@ -55,7 +55,7 @@ namespace ChuanYue.App
             return Sprite(BtnSm[index]);
         }
 
-        private static readonly string[] PopupBg =
+        private static readonly string[] PopupBgNames =
         {
             "popup_bg_ice",
             "popup_bg_gold",
@@ -74,8 +74,8 @@ namespace ChuanYue.App
         /// <summary>Popup backgrounds 1024x1024 with diamond lattice + noise (0-11). Null out of range or when the file is missing.</summary>
         public static Sprite PopupBg(int index)
         {
-            if (index < 0 || index >= PopupBg.Length) return null;
-            return Sprite(PopupBg[index]);
+            if (index < 0 || index >= PopupBgNames.Length) return null;
+            return Sprite(PopupBgNames[index]);
         }
 
         private static readonly string[] IconNames =
