@@ -19,10 +19,10 @@ namespace ChuanYue.App
 
         void OnPreprocessTexture()
         {
+            var ti = (TextureImporter)assetImporter;
+            string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             if (assetPath.StartsWith(TileArtDir))
             {
-                var ti = (TextureImporter)assetImporter;
-                string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
                 if (file == "tile_side" || file == "tile_top")
                 {
                     ti.textureType = TextureImporterType.Default;
@@ -46,8 +46,6 @@ namespace ChuanYue.App
                 return;
             }
             if (!assetPath.StartsWith(HallArtDir)) return;
-            var ti = (TextureImporter)assetImporter;
-            string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
 
             if (file == "marble_floor" || file == "hall_sky")
             {
