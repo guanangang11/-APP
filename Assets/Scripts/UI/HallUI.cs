@@ -43,6 +43,8 @@ namespace ChuanYue.App
             UiFactory.Place(name.GetComponent<RectTransform>(), -900, 500, 260, 50);
             _beansText = UiFactory.MakeText(canvas, "TxtBeans", "豆 0", 30, Palette.GoldBtn);
             UiFactory.Place(_beansText.GetComponent<RectTransform>(), -900, 450, 260, 50);
+            var addBeans = UiFactory.MakeButton(canvas, "BtnAddBeans", "＋", Palette.GoldBtn, OpenShopPrompt);
+            UiFactory.Place(addBeans.GetComponent<RectTransform>(), -740, 450, 60, 60);
             _diamondsText = UiFactory.MakeText(canvas, "TxtDiamonds", "钻 0", 30, Palette.BlueBtn);
             UiFactory.Place(_diamondsText.GetComponent<RectTransform>(), 700, 500, 200, 50);
             var mail = UiFactory.MakeButton(canvas, "BtnMail", "邮件(" + _mail.Unread + ")", Palette.BlueBtn, OpenMail);
@@ -175,7 +177,8 @@ namespace ChuanYue.App
         void OpenMail() { Panels.ShowMail(_panelRoot, _mail, _profile, RefreshCurrency); }
         void OpenMember() { Panels.ShowMember(_panelRoot, _profile, RefreshCurrency); }
         void OpenBag() { Panels.ShowBag(_panelRoot, _profile, RefreshCurrency); }
-        void OpenShop() { Panels.ShowShop(_panelRoot, _profile, RefreshCurrency); }
+        void OpenShop() { RechargePanel.Show(_panelRoot, _profile, RefreshCurrency); }
+        void OpenShopPrompt() { RechargePanel.ShopPrompt(_panelRoot, _profile, RefreshCurrency, "豆子不足，去充值补充。"); }
         void OpenTasks() { Panels.ShowTasks(_panelRoot, _tasks, _profile, RefreshCurrency); }
         void OpenRank() { Panels.ShowRank(_panelRoot); }
         void OpenSettings() { Panels.ShowSettings(_panelRoot); }

@@ -13,6 +13,11 @@ namespace ChuanYue.App
         public const string LevelKey = "cy_level";
         public const string NameKey = "cy_name";
 
+        // 分控持久化键名（FenKong 跨局计数，重启不丢失）。
+        public const string FenKongGamesKey = "cy_fk_games";
+        public const string FenKongWinsKey = "cy_fk_wins";
+        public const string FenKongLossesKey = "cy_fk_losses";
+
         public int Beans { get { return PlayerPrefs.GetInt(BeansKey, 10000); } }
         public int Diamonds { get { return PlayerPrefs.GetInt(DiamondsKey, 0); } }
         public int Level { get { return PlayerPrefs.GetInt(LevelKey, 1); } }
@@ -26,6 +31,23 @@ namespace ChuanYue.App
         {
             int lv = Level + xp / 100;
             PlayerPrefs.SetInt(LevelKey, lv);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>分控跨局持久化：构造/开局时读，结算后写。</summary>
+        public void LoadFenKong(Mahjong.FenKong fk)
+        {
+            fk.Restore(
+                PlayerPrefs.GetInt(FenKongGamesKey, 0),
+                PlayerPrefs.GetInt(FenKongWinsKey, 0),
+                PlayerPrefs.GetInt(FenKongLossesKey, 0));
+        }
+
+        public void SaveFenKong(Mahjong.FenKong fk)
+        {
+            PlayerPrefs.SetInt(FenKongGamesKey, fk.GamesPlayed);
+            PlayerPrefs.SetInt(FenKongWinsKey, fk.ConsecutiveWins);
+            PlayerPrefs.SetInt(FenKongLossesKey, fk.ConsecutiveLosses);
             PlayerPrefs.Save();
         }
     }
@@ -52,6 +74,8 @@ namespace ChuanYue.App
                 new TaskDef { id="hu1", title="胡牌高手", desc="胡牌 1 次", target=1, rewardBeans=800 },
                 new TaskDef { id="gang1", title="杠上开花", desc="杠牌 1 次", target=1, rewardBeans=800 },
                 new TaskDef { id="win1", title="首胜", desc="赢下 1 局", target=1, rewardBeans=1000 },
+                new TaskDef { id="chajiao1", title="查叫高手", desc="查叫/查花猪赔付 1 次", target=1, rewardBeans=800 },
+                new TaskDef { id="bankrupt1", title="东山再起", desc="触发 1 次破产保护", target=1, rewardBeans=2000 },
             };
             Load();
         }
@@ -64,6 +88,8 @@ namespace ChuanYue.App
                 if (evt == "hu" && t.id == "hu1") t.progress++;
                 if (evt == "gang" && t.id == "gang1") t.progress++;
                 if (evt == "win" && t.id == "win1") t.progress++;
+                if (evt == "chajiao" && t.id == "chajiao1") t.progress++;
+                if (evt == "bankrupt" && t.id == "bankrupt1") t.progress++;
             }
             Save();
         }

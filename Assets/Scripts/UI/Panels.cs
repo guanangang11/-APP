@@ -239,6 +239,37 @@ namespace ChuanYue.App
             UiFactory.Place(b.GetComponent<RectTransform>(), 180, -220, 220, 80);
         }
 
+        /// <summary>结构化结算面板：每家分项列出胡番/番型、杠分明细、杠赔付、查叫/查花猪、豆子增减。</summary>
+        public static void ShowSettlement(GameObject parent, SettlementResult r, System.Action again, System.Action backHall)
+        {
+            var box = OpenPanel(parent, "对局结束");
+            var lines = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < r.seats.Length; i++)
+            {
+                var s = r.seats[i];
+                var parts = new System.Collections.Generic.List<string>();
+                parts.Add(s.name + "：" + (s.isHu
+                    ? "胡 " + s.huFan + " 番" + (s.fanTypes.Count > 0 ? "（" + string.Join("、", s.fanTypes.ToArray()) + "）" : "")
+                    : "未胡"));
+                if (s.isGangFlower) parts.Add("杠上花");
+                if (s.isQiangGang) parts.Add("抢杠胡");
+                if (s.gangScore > 0)
+                    parts.Add("杠 " + s.gangScore + " 番（直" + s.gangZhi + "/弯" + s.gangWan + "/暗" + s.gangAn + ")");
+                if (s.gangPaid > 0) parts.Add("杠赔付 -" + s.gangPaid + " 番");
+                if (s.chaJiao != 0) parts.Add("查叫 " + (s.chaJiao > 0 ? "+" : "") + s.chaJiao + " 番");
+                if (s.huaZhu != 0) parts.Add("查花猪 " + (s.huaZhu > 0 ? "+" : "") + s.huaZhu + " 番");
+                parts.Add((s.beansDelta >= 0 ? "+" : "") + s.beansDelta + " 豆");
+                lines.Add(string.Join("，", parts.ToArray()));
+            }
+            if (r.wallExhausted) lines.Add("牌墙已摸完（查叫/查花猪已结算）");
+            if (r.bankruptProtected) lines.Add("破产保护：本局扣分已按 0 记");
+            Body(box, string.Join("\n", lines.ToArray()));
+            var a = UiFactory.MakeButton(box, "BtnAgain", "再来一局", Palette.GoldBtn, () => again());
+            UiFactory.Place(a.GetComponent<RectTransform>(), -180, -220, 220, 80);
+            var b = UiFactory.MakeButton(box, "BtnBackHall", "回大厅", Palette.BlueBtn, () => backHall());
+            UiFactory.Place(b.GetComponent<RectTransform>(), 180, -220, 220, 80);
+        }
+
         public static void ShowTableMenu(GameObject parent, System.Action backHall, System.Action restart)
         {
             var box = OpenPanel(parent, "菜单");

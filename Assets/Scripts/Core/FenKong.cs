@@ -18,6 +18,17 @@ namespace ChuanYue.Mahjong
         public int ConsecutiveLosses { get; private set; }
         public int GamesPlayed { get; private set; }
 
+        /// <summary>
+        /// 从持久化存储恢复计数（ProfileStore.LoadFenKong 调用）。
+        /// FenKong 本身保持纯 C#，不直接碰 PlayerPrefs。
+        /// </summary>
+        public void Restore(int gamesPlayed, int consecutiveWins, int consecutiveLosses)
+        {
+            GamesPlayed = Math.Max(0, gamesPlayed);
+            ConsecutiveWins = Math.Max(0, consecutiveWins);
+            ConsecutiveLosses = Math.Max(0, consecutiveLosses);
+        }
+
         /// <summary>-2 (hard) .. +2 (gentle). 0 = neutral.</summary>
         public int Bias
         {
