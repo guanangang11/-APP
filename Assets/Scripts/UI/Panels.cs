@@ -7,7 +7,11 @@ namespace ChuanYue.App
     /// each action mutates state, persists it, and refreshes the caller.</summary>
     public static class Panels
     {
-        public static GameObject OpenPanel(GameObject parent, string title)
+        /// <summary>onClose runs when the panel's top-right × is tapped,
+        /// before the panel is destroyed (e.g. settlement switches the win
+        /// BGM back to the scene BGM). Buttons that load a scene don't
+        /// call it; scene loads play the scene BGM on their own.</summary>
+        public static GameObject OpenPanel(GameObject parent, string title, System.Action onClose = null)
         {
             var root = new GameObject("Panel_" + title);
             root.transform.SetParent(parent.transform, false);
@@ -52,7 +56,10 @@ namespace ChuanYue.App
             var trt = tt.GetComponent<RectTransform>();
             trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
             trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
-            var close = UiFactory.MakeButton(box, "BtnClose", "×", Palette.AccentRed, () => Object.Destroy(root));
+            var close = UiFactory.MakeButton(box, "BtnClose", "×", Palette.AccentRed, () => {
+                if (onClose != null) onClose();
+                Object.Destroy(root);
+            });
             UiFactory.Place(close.GetComponent<RectTransform>(), 540, 310, 70, 70);
             return box;
         }
@@ -62,6 +69,20 @@ namespace ChuanYue.App
             var t = UiFactory.MakeText(box, "Body", text, 26, Palette.Ink);
             UiFactory.Place(t.GetComponent<RectTransform>(), 0, 0, 1100, 500);
             return t;
+        }
+
+        /// <summary>Paint a panel box with a generic background (round-4
+        /// wiring: plum / orchid / chrysanthemum / lotus / cloud sea /
+        /// starry sky). A missing file keeps the default panel background;
+        /// never a crash. Same pattern as ShowModeSelect's cloud bg.</summary>
+        private static void ApplyPanelBg(GameObject box, int index)
+        {
+            var bg = BackgroundArt.GenericBg(index);
+            if (bg == null) return;
+            var img = box.GetComponent<Image>();
+            if (img == null) return;
+            img.sprite = bg;
+            img.color = Color.white;
         }
 
         public static void ShowProfile(GameObject parent, ProfileStore p, System.Action refresh)
@@ -78,6 +99,7 @@ namespace ChuanYue.App
         public static void ShowMail(GameObject parent, MailStore mail, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, "邮件");
+            ApplyPanelBg(box, 9); // 兰花
             string lines = "";
             foreach (var m in mail.Mails)
                 lines += (m.read ? "✓ " : "● ") + m.title + "（+" + BeansFormat.Format(m.rewardBeans) + " 豆）" + (m.claimed ? " 已领" : "") + "\n";
@@ -92,6 +114,7 @@ namespace ChuanYue.App
         public static void ShowMember(GameObject parent, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, "会员");
+            ApplyPanelBg(box, 11); // 荷花
             Body(box, "会员：每月登录奖励、专属头像框。\n当前：未开通。开通需 30 钻/月（虚拟道具，不可提现）。");
             var buy = UiFactory.MakeButton(box, "BtnBuyMember", "开通会员（30 钻）", Palette.GoldBtn, () => {
                 if (p.Diamonds >= 30) { p.AddDiamonds(-30); p.AddBeans(30000000L); refresh(); }
@@ -124,6 +147,7 @@ namespace ChuanYue.App
         public static void ShowTasks(GameObject parent, TaskStore tasks, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, "任务 / 成就");
+            ApplyPanelBg(box, 8); // 梅花
             string lines = "";
             foreach (var t in tasks.Tasks)
                 lines += t.title + " " + t.progress + "/" + t.target + "  +" + BeansFormat.Format(t.rewardBeans) + " 豆" +
@@ -139,19 +163,22 @@ namespace ChuanYue.App
         public static void ShowRank(GameObject parent)
         {
             var box = OpenPanel(parent, "排行");
+            ApplyPanelBg(box, 10); // 菊花
             Body(box, "本周豆王榜（人机榜单，每日刷新）：\n1. 川妹子  128400 亿\n2. 老茶客  96200 亿\n3. 幺鸡哥  87100 亿\n4. 你  " + BeansFormat.Format(new ProfileStore().Beans) + " 豆");
         }
 
         /// <summary>Settings: sound / music / night mode toggles plus
-        /// background selectors (lobby panorama 4, table cloth 4). Every
-        /// tap saves immediately and closes the panel (same pattern as the
-        /// old toggles); background choices apply to the live scene at
+        /// background selectors (lobby panorama 8 in two rows of 4, table
+        /// cloth 8 in two rows of 4) and a hall atmosphere row (default /
+        /// festival / rain night / teahouse). Every tap saves immediately
+        /// and closes the panel (same pattern as the old toggles);
+        /// background and atmosphere choices apply to the live scene at
         /// once and are remembered for the next visit. The selected
         /// option is gold with a ✓, the others blue.</summary>
         public static void ShowSettings(GameObject parent)
         {
             var box = OpenPanel(parent, "设置");
-            var hint = UiFactory.MakeText(box, "TxtHint", "音效 / 音乐 / 深夜模式 / 背景，点击即生效并保存。", 26, Palette.Ink);
+            var hint = UiFactory.MakeText(box, "TxtHint", "音效 / 音乐 / 深夜模式 / 背景 / 氛围，点击即生效并保存。", 26, Palette.Ink);
             UiFactory.Place(hint.GetComponent<RectTransform>(), 0, 250, 1100, 50);
             var sfx = UiFactory.MakeButton(box, "BtnSfx", "音效：" + (PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? "开" : "关"), Palette.BlueBtn, () => {
                 bool on = PlayerPrefs.GetInt("cy_sfx", 1) != 1;
@@ -173,7 +200,7 @@ namespace ChuanYue.App
             UiFactory.Place(night.GetComponent<RectTransform>(), 300, 170, 220, 70);
             var panoCap = UiFactory.MakeText(box, "TxtPanoCap", "大厅全景", 28, Palette.Ink);
             UiFactory.Place(panoCap.GetComponent<RectTransform>(), 0, 80, 300, 50);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 8; i++)
             {
                 int idx = i;
                 string label = BackgroundPrefs.LobbyBgNames[i] + (BackgroundPrefs.LobbyBgIndex == i ? " ✓" : "");
@@ -183,11 +210,11 @@ namespace ChuanYue.App
                     BackgroundPrefs.ApplyLobbyPanorama();
                     Object.Destroy(box.transform.parent.gameObject);
                 });
-                UiFactory.Place(b.GetComponent<RectTransform>(), -450 + idx * 300, 20, 260, 60);
+                UiFactory.Place(b.GetComponent<RectTransform>(), -450 + (idx % 4) * 300, 20 - (idx / 4) * 65, 260, 60);
             }
             var clothCap = UiFactory.MakeText(box, "TxtClothCap", "牌桌桌布", 28, Palette.Ink);
-            UiFactory.Place(clothCap.GetComponent<RectTransform>(), 0, -80, 300, 50);
-            for (int i = 0; i < 4; i++)
+            UiFactory.Place(clothCap.GetComponent<RectTransform>(), 0, -105, 300, 50);
+            for (int i = 0; i < 8; i++)
             {
                 int idx = i;
                 string label = BackgroundPrefs.TableClothNames[i] + (BackgroundPrefs.TableClothIndex == i ? " ✓" : "");
@@ -197,21 +224,35 @@ namespace ChuanYue.App
                     BackgroundPrefs.ApplyTableCloth();
                     Object.Destroy(box.transform.parent.gameObject);
                 });
-                UiFactory.Place(b.GetComponent<RectTransform>(), -450 + idx * 300, -140, 260, 60);
+                UiFactory.Place(b.GetComponent<RectTransform>(), -450 + (idx % 4) * 300, -165 - (idx / 4) * 65, 260, 60);
             }
-            var foot = UiFactory.MakeText(box, "TxtFoot", "大厅全景与牌桌桌布立即生效，下次进场默认上次选的。", 24, Palette.Ink);
-            UiFactory.Place(foot.GetComponent<RectTransform>(), 0, -240, 1100, 50);
+            var moodCap = UiFactory.MakeText(box, "TxtMoodCap", "大厅氛围", 28, Palette.Ink);
+            UiFactory.Place(moodCap.GetComponent<RectTransform>(), 0, -282, 300, 36);
+            for (int i = 0; i < 4; i++)
+            {
+                int midx = i;
+                string moodLabel = BackgroundPrefs.LobbyMoodNames[i] + (BackgroundPrefs.LobbyMoodIndex == i ? " ✓" : "");
+                var b = UiFactory.MakeButton(box, "BtnMood_" + i, moodLabel,
+                    BackgroundPrefs.LobbyMoodIndex == i ? Palette.GoldBtn : Palette.BlueBtn, () => {
+                    BackgroundPrefs.SetLobbyMood(midx);
+                    BackgroundPrefs.PlayLobbyMood();
+                    Object.Destroy(box.transform.parent.gameObject);
+                });
+                UiFactory.Place(b.GetComponent<RectTransform>(), -330 + midx * 220, -318, 200, 44);
+            }
         }
 
         public static void ShowSupport(GameObject parent)
         {
             var box = OpenPanel(parent, "客服");
+            ApplyPanelBg(box, 12); // 云海
             Body(box, "客服邮箱：support@chuanyue-mahjong.example\n工作时间 9:00–21:00，反馈 24 小时内回复。");
         }
 
         public static void ShowAtlas(GameObject parent)
         {
             var box = OpenPanel(parent, "图鉴");
+            ApplyPanelBg(box, 13); // 星空
             Body(box, "牌面图鉴：万 / 条 / 筒 1–9，共 27 种牌面。\n已收集：全部（本地图鉴，随对局解锁说明）。");
         }
 
@@ -295,7 +336,9 @@ namespace ChuanYue.App
         /// <summary>结构化结算面板：每家分项列出胡番/番型、杠分明细、杠赔付、查叫/查花猪、豆子增减。</summary>
         public static void ShowSettlement(GameObject parent, SettlementResult r, System.Action again, System.Action backHall)
         {
-            var box = OpenPanel(parent, "对局结束");
+            // × 关闭时切回场景 BGM：赢了在播胜利 BGM，关面板就换回牌桌
+            // BGM；没赢时牌桌 BGM 本就在播，PlaySceneBgm 是空操作。
+            var box = OpenPanel(parent, "对局结束", () => BackgroundPrefs.PlaySceneBgm());
             var lines = new System.Collections.Generic.List<string>();
             for (int i = 0; i < r.seats.Length; i++)
             {

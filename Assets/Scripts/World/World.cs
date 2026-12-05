@@ -200,6 +200,9 @@ namespace ChuanYue.App
     {
         void Start()
         {
+            // One game = one turn: advance the BGM rotation counter first,
+            // then play the scene BGM (table long BGM alternates every game).
+            BackgroundPrefs.NextBgmTurn();
             BackgroundPrefs.PlaySceneBgm();
             var felt = new Material(Shader.Find("Standard"));
             felt.color = Palette.TableFelt;
