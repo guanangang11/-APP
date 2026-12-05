@@ -192,6 +192,25 @@ namespace ChuanYue.App
         public static void PlayBgmTeahouse() => Instance?.PlayBgm(BgmTeahouse, 0.45f);
         public static void PlayBgmMatchFocus() => Instance?.PlayBgm(BgmMatchFocus, 0.4f);
 
+        // ---- long background music, batch 3 (gen_bgm3.py, 8-10 min each, OGG) ----
+        public const string BgmMorningLight = "bgm_morning_light";
+        public const string BgmAfternoon = "bgm_afternoon";
+        public const string BgmMoonNight = "bgm_moon_night";
+        public const string BgmLandscape = "bgm_landscape";
+        public const string BgmRiver = "bgm_river";
+        public const string BgmCelebration2 = "bgm_celebration2";
+        public const string BgmClassic = "bgm_classic";
+        public const string BgmModern = "bgm_modern";
+
+        public static void PlayBgmMorningLight() => Instance?.PlayBgm(BgmMorningLight, 0.5f);
+        public static void PlayBgmAfternoon() => Instance?.PlayBgm(BgmAfternoon, 0.45f);
+        public static void PlayBgmMoonNight() => Instance?.PlayBgm(BgmMoonNight, 0.35f);
+        public static void PlayBgmLandscape() => Instance?.PlayBgm(BgmLandscape, 0.5f);
+        public static void PlayBgmRiver() => Instance?.PlayBgm(BgmRiver, 0.5f);
+        public static void PlayBgmCelebration2() => Instance?.PlayBgm(BgmCelebration2, 0.5f);
+        public static void PlayBgmClassic() => Instance?.PlayBgm(BgmClassic, 0.45f);
+        public static void PlayBgmModern() => Instance?.PlayBgm(BgmModern, 0.45f);
+
         public static void StopBgm()
         {
             var m = Instance;

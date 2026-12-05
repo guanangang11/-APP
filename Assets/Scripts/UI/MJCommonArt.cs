@@ -3,8 +3,9 @@ using UnityEngine;
 namespace ChuanYue.App
 {
     /// <summary>Own MJCommon generic UI art, generated procedurally by
-    /// hidden_files/gen_mjcommon.py (fixed seed 20261205). No original
-    /// assets are used. 120 textures: button backgrounds, popup
+    /// hidden_files/gen_mjcommon.py (batch 1, fixed seed 20261205) and
+    /// gen_mjcommon2.py (batch 2, same seed). No original
+    /// assets are used. 120 + 60 textures: button backgrounds, popup
     /// backgrounds, generic icons, decor, avatar frames, loading frames.
     /// Loaded at runtime from Resources/Art/MJCommon; every accessor
     /// returns null when its file is missing, callers fall back to a
@@ -208,6 +209,121 @@ namespace ChuanYue.App
         {
             if (index < 0 || index >= LoadingNames.Length) return null;
             return Sprite(LoadingNames[index]);
+        }
+
+        private static readonly string[] Btn2Names =
+        {
+            "btn2_gold_sm",
+            "btn2_gold_md",
+            "btn2_gold_lg",
+            "btn2_blue_sm",
+            "btn2_blue_md",
+            "btn2_blue_lg",
+            "btn2_green_sm",
+            "btn2_green_md",
+            "btn2_green_lg",
+            "btn2_red_sm",
+            "btn2_red_md",
+            "btn2_red_lg",
+        };
+
+        /// <summary>Batch-2 button backgrounds: gold/blue/green/red x sm 256x128 / md 384x192 / lg 512x256 (0-11). Null out of range or when the file is missing.</summary>
+        public static Sprite Button2(int index)
+        {
+            if (index < 0 || index >= Btn2Names.Length) return null;
+            return Sprite(Btn2Names[index]);
+        }
+
+        private static readonly string[] Popup2BgNames =
+        {
+            "popup2_bg_coral",
+            "popup2_bg_indigo",
+            "popup2_bg_lime",
+            "popup2_bg_magenta",
+            "popup2_bg_navy",
+            "popup2_bg_olive",
+            "popup2_bg_teal",
+            "popup2_bg_wine",
+        };
+
+        /// <summary>Batch-2 popup backgrounds 1024x1024, 8 new palettes (0-7). Null out of range or when the file is missing.</summary>
+        public static Sprite Popup2Bg(int index)
+        {
+            if (index < 0 || index >= Popup2BgNames.Length) return null;
+            return Sprite(Popup2BgNames[index]);
+        }
+
+        private static readonly string[] Icon2Names =
+        {
+            "icon2_coin",
+            "icon2_diamond",
+            "icon2_phone",
+            "icon2_props",
+            "icon2_task",
+            "icon2_mail",
+            "icon2_rank",
+            "icon2_settings",
+            "icon2_service",
+            "icon2_share",
+            "icon2_checkin",
+            "icon2_event",
+            "icon2_mall",
+            "icon2_bag",
+            "icon2_achieve",
+            "icon2_friend",
+            "icon2_record",
+            "icon2_rules",
+            "icon2_sound",
+            "icon2_frame",
+        };
+
+        /// <summary>Batch-2 generic icons 256x256 (coin, diamond, phone, props, task, mail, rank, settings, service, share, checkin, event, mall, bag, achieve, friend, record, rules, sound, frame) (0-19). Null out of range or when the file is missing.</summary>
+        public static Sprite Icon2(int index)
+        {
+            if (index < 0 || index >= Icon2Names.Length) return null;
+            return Sprite(Icon2Names[index]);
+        }
+
+        private static readonly string[] Decor2Names =
+        {
+            "decor2_border_gold",
+            "decor2_border_jade",
+            "decor2_corner_flower_tl",
+            "decor2_corner_flower_tr",
+            "decor2_corner_flower_bl",
+            "decor2_corner_flower_br",
+            "decor2_divider_wave",
+            "decor2_divider_gold2",
+            "decor2_divider_double2",
+            "decor2_halo_gold",
+            "decor2_halo_jade",
+            "decor2_halo_blue",
+        };
+
+        /// <summary>Batch-2 decor overlays (gold/jade borders, corner flowers, dividers, halos) (0-11). Null out of range or when the file is missing.</summary>
+        public static Sprite Decor2(int index)
+        {
+            if (index < 0 || index >= Decor2Names.Length) return null;
+            return Sprite(Decor2Names[index]);
+        }
+
+        private static readonly string[] Frame2Names =
+        {
+            "frame2_gold",
+            "frame2_jade",
+            "frame2_ruby",
+            "frame2_sapphire",
+            "frame2_pearl",
+            "frame2_vip",
+            "frame2_crown",
+            "frame2_dragon",
+        };
+
+        /// <summary>Batch-2 avatar frames 256x256, 8 ring styles (0-7). Null out of range or when the file is missing.</summary>
+        public static Sprite Frame2(int index)
+        {
+            if (index < 0 || index >= Frame2Names.Length) return null;
+            return Sprite(Frame2Names[index]);
         }
 
         private static Sprite Sprite(string name)

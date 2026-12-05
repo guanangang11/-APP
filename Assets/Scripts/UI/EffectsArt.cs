@@ -3,9 +3,11 @@ using UnityEngine;
 namespace ChuanYue.App
 {
     /// <summary>Own effect textures, generated procedurally by
-    /// hidden_files/gen_effects.py (fixed seed 20261205). No original
-    /// assets are used. 60 RGBA 512x512 glow textures: hu glow, gang
-    /// impact, peng flash, coin rain, combo streaks, halos, particles.
+    /// hidden_files/gen_effects.py (batch 1, fixed seed 20261205) and
+    /// gen_effects2.py (batch 2, same seed). No original
+    /// assets are used. 60 + 60 RGBA 512x512 glow textures: hu glow, gang
+    /// impact, peng flash, coin rain, combo streaks, halos, particles,
+    /// victory ribbons, failure fog.
     /// Loaded at runtime from Resources/Art/Effects; every accessor
     /// returns null when its file is missing.</summary>
     public static class EffectsArt
@@ -147,6 +149,143 @@ namespace ChuanYue.App
         {
             if (index < 0 || index >= ParticleNames.Length) return null;
             return Sprite(ParticleNames[index]);
+        }
+
+        private static readonly string[] HuGlow2Names =
+        {
+            "fx2_hu_glow_00_crimson",
+            "fx2_hu_glow_01_teal",
+            "fx2_hu_glow_02_lime",
+            "fx2_hu_glow_03_magenta",
+            "fx2_hu_glow_04_navy",
+            "fx2_hu_glow_05_bronze",
+            "fx2_hu_glow_06_white",
+            "fx2_hu_glow_07_sky",
+            "fx2_hu_glow_08_forest",
+            "fx2_hu_glow_09_rose",
+        };
+
+        /// <summary>Batch-2 hu win glow, 10 new colour variants (0-9). Null out of range or when the file is missing.</summary>
+        public static Sprite HuGlow2(int index)
+        {
+            if (index < 0 || index >= HuGlow2Names.Length) return null;
+            return Sprite(HuGlow2Names[index]);
+        }
+
+        private static readonly string[] GangImpact2Names =
+        {
+            "fx2_gang_impact_00",
+            "fx2_gang_impact_01",
+            "fx2_gang_impact_02",
+            "fx2_gang_impact_03",
+            "fx2_gang_impact_04",
+            "fx2_gang_impact_05",
+            "fx2_gang_impact_06",
+            "fx2_gang_impact_07",
+        };
+
+        /// <summary>Batch-2 gang shockwave rings + shards, 8 variants (0-7). Null out of range or when the file is missing.</summary>
+        public static Sprite GangImpact2(int index)
+        {
+            if (index < 0 || index >= GangImpact2Names.Length) return null;
+            return Sprite(GangImpact2Names[index]);
+        }
+
+        private static readonly string[] PengFlash2Names =
+        {
+            "fx2_peng_flash_00",
+            "fx2_peng_flash_01",
+            "fx2_peng_flash_02",
+            "fx2_peng_flash_03",
+            "fx2_peng_flash_04",
+            "fx2_peng_flash_05",
+            "fx2_peng_flash_06",
+            "fx2_peng_flash_07",
+        };
+
+        /// <summary>Batch-2 peng star burst, 8 variants (0-7). Null out of range or when the file is missing.</summary>
+        public static Sprite PengFlash2(int index)
+        {
+            if (index < 0 || index >= PengFlash2Names.Length) return null;
+            return Sprite(PengFlash2Names[index]);
+        }
+
+        private static readonly string[] CoinRain2Names =
+        {
+            "fx2_coin_rain_00",
+            "fx2_coin_rain_01",
+            "fx2_coin_rain_02",
+            "fx2_coin_rain_03",
+            "fx2_coin_rain_04",
+            "fx2_coin_rain_05",
+            "fx2_coin_rain_06",
+            "fx2_coin_rain_07",
+        };
+
+        /// <summary>Batch-2 falling gold coins, 8 variants (0-7). Null out of range or when the file is missing.</summary>
+        public static Sprite CoinRain2(int index)
+        {
+            if (index < 0 || index >= CoinRain2Names.Length) return null;
+            return Sprite(CoinRain2Names[index]);
+        }
+
+        private static readonly string[] Combo2Names =
+        {
+            "fx2_combo_00",
+            "fx2_combo_01",
+            "fx2_combo_02",
+            "fx2_combo_03",
+            "fx2_combo_04",
+            "fx2_combo_05",
+            "fx2_combo_06",
+            "fx2_combo_07",
+        };
+
+        /// <summary>Batch-2 combo flame streaks, 8 variants (0-7). Null out of range or when the file is missing.</summary>
+        public static Sprite Combo2(int index)
+        {
+            if (index < 0 || index >= Combo2Names.Length) return null;
+            return Sprite(Combo2Names[index]);
+        }
+
+        private static readonly string[] RibbonNames =
+        {
+            "fx2_ribbon_00",
+            "fx2_ribbon_01",
+            "fx2_ribbon_02",
+            "fx2_ribbon_03",
+            "fx2_ribbon_04",
+            "fx2_ribbon_05",
+            "fx2_ribbon_06",
+            "fx2_ribbon_07",
+            "fx2_ribbon_08",
+            "fx2_ribbon_09",
+        };
+
+        /// <summary>Victory confetti ribbons, 10 variants (0-9). Null out of range or when the file is missing.</summary>
+        public static Sprite Ribbon(int index)
+        {
+            if (index < 0 || index >= RibbonNames.Length) return null;
+            return Sprite(RibbonNames[index]);
+        }
+
+        private static readonly string[] FogNames =
+        {
+            "fx2_fog_00",
+            "fx2_fog_01",
+            "fx2_fog_02",
+            "fx2_fog_03",
+            "fx2_fog_04",
+            "fx2_fog_05",
+            "fx2_fog_06",
+            "fx2_fog_07",
+        };
+
+        /// <summary>Failure grey fog, 8 desaturated variants (0-7). Null out of range or when the file is missing.</summary>
+        public static Sprite Fog(int index)
+        {
+            if (index < 0 || index >= FogNames.Length) return null;
+            return Sprite(FogNames[index]);
         }
 
         private static Sprite Sprite(string name)
