@@ -1,0 +1,88 @@
+name: Unity Build iOS
+
+# 川悦麻将 iOS 构建：只导出 Xcode 工程，不在 CI 里签名、不出 .ipa。
+#
+# 【上传方式——重要】
+# 这个文件必须走 GitHub 网页上传（仓库 → Add file → Upload files，提交到 main），
+# 不要用 Contents API 推：GitHub App 对 .github/workflows 目录的 API 写入会报 403。
+# 每次改这个文件也一样，只能走网页。
+#
+# 【流程说明】
+# 照 Android 工作流（unity-build.yml）的结构写：
+#   - 同一套 Secrets：UNITY_EMAIL、UNITY_PASSWORD（Unity 账号邮箱和密码），与 Android 共用。
+#   - 同样用 Buildalon 的 activate-unity-license@v3 激活个人版许可证（走官方 Unity CLI +
+#     Licensing Client 的 entitlement 流程），与远程 Android 工作流完全一致。
+#     2026-12-06 已核对远程 main：unity-build.yml 就是 Buildalon 写法；本地 git HEAD 较旧、
+#     本地那份还是编辑器 -username/-password 直激活，以远程为准，不要照本地旧文件改。
+#   - Unity 2022.3.38f1 + iOS 模块（unityci/editor 镜像的 ios 标签）。
+#   - 调 BuildScript.BuildIOS 导出 Xcode 工程到 build/iOS。
+#   - iOS 构建本身不需要 macOS（只生成 Xcode 工程）；编译、签名、打包 .ipa 必须在 Mac 上做，
+#     所以 CI 只把 build/iOS 整个目录打成 artifact 上传，签名步骤不在 CI 里做。
+#   - 触发方式只有手动（workflow_dispatch），不随 push 自动跑。
+#
+# 【Mac 端后续步骤】
+# 见 hidden_files/IOS_BUILD_CHECKLIST.md：Xcode 打开导出的工程 → 选 Team、自动签名 →
+# 真机调试（iPhone 16e）→ Archive → Distribute App → App Store Connect / TestFlight。
+# 前置条件（仍待办）：Apple Developer 会员、Mac 上 Xcode 15 + Unity iOS 模块、
+# 生产 https 域名、Mac 签名——都在那份清单里。
+# 已完成、不再是前置项：真 IAP 已接入（Unity Purchasing 4.12.2，收据走服务端真验单，
+# 见 hidden_files/UNITY_PURCHASING.md 与 LIVE_VERIFY.md）；1024×1024 App 图标文件已备好
+# （Assets/Art/Icon/，待在 Unity Player 设置里挂上）。
+#
+# 需要的 secrets（Settings -> Secrets and variables -> Actions，与 Android 共用）：
+#   UNITY_EMAIL、UNITY_PASSWORD（Unity 账号邮箱和密码）
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: Build iOS Xcode Project
+    runs-on: ubuntu-latest
+    container:
+      image: unityci/editor:ubuntu-2022.3.38f1-ios-4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-2022.3.38f1-iOS-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-2022.3.38f1-iOS-
+
+      - name: Activate Unity license
+        uses: buildalon/activate-unity-license@v3
+        with:
+          license: 'personal'
+          username: ${{ secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
+      - name: Build iOS Xcode project
+        run: |
+          set +e
+          /opt/unity/Editor/Unity -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -executeMethod BuildScript.BuildIOS \
+            -logFile "$GITHUB_WORKSPACE/build.log"
+          code=$?
+          echo "--- build.log tail (exit $code) ---"
+          tail -60 "$GITHUB_WORKSPACE/build.log" || echo "(no build.log)"
+          exit $code
+
+      - name: Check Xcode project
+        run: |
+          ls "$GITHUB_WORKSPACE/build/iOS"
+          test -d "$GITHUB_WORKSPACE/build/iOS/Unity-iPhone.xcodeproj" \
+            || (echo "Unity-iPhone.xcodeproj not found" && exit 1)
+
+      - name: Upload Xcode project
+        uses: actions/upload-artifact@v4
+        with:
+          name: chuanyue-mahjong-xcode-project
+          path: build/iOS
+          if-no-files-found: error
+          retention-days: 14
