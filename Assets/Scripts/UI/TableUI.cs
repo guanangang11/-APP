@@ -28,6 +28,19 @@ namespace ChuanYue.App
         private Button _btnPeng;
         private Button _btnGang;
         private Button _btnGuo;
+        // Bot seat portraits (seat 1..3; human seat 0 has none) + emote bubbles.
+        private Image[] _botPortraits = new Image[4];
+        private GameObject[] _emoteBubbles = new GameObject[4];
+        private Text[] _emoteTexts = new Text[4];
+        private float[] _emoteHideAt = new float[4];
+        private float[] _portraitRevertAt = new float[4];
+        private int _lastDiscardSeat = -1;
+        private int _lastDiscardTile = -1;
+        // Online trackers: snapshot-driven, reset on a new game.
+        private bool _onlineDiscardSeen;
+        private int _lastOnlineDiscardSeat = -2;
+        private bool[] _onlineHuShown = new bool[4];
+        private int[] _onlineGangCounts = new int[4];
 
         void Start()
         {
@@ -35,7 +48,8 @@ namespace ChuanYue.App
             _game = gameObject.AddComponent<GameManager>();
             _game.OnStateChanged += Refresh;
             _game.OnLog += m => { if (_statusText != null) _statusText.text = m; };
-            _game.OnHu += (seat, fan) => Effects.PlayHuBeam(gameObject);
+            _game.OnHu += (seat, fan) => { Effects.PlayHuBeam(gameObject); ShowBotHu(seat, fan); };
+            _game.OnGang += (seat, kind) => ShowBotGang(seat);
             _server = new ServerGame();
             _server.OnStateChanged += Refresh;
             _server.OnLog += m => { if (_statusText != null) _statusText.text = m; };
@@ -46,12 +60,29 @@ namespace ChuanYue.App
             BuildActions(canvas.gameObject);
             BuildHandArea(canvas.gameObject);
             BuildSeatLabels(canvas.gameObject);
+            BuildBotPortraits(canvas.gameObject);
             StartCoroutine(StartGameFlow());
         }
 
         void OnDestroy()
         {
             if (_server != null) _server.Dispose();
+        }
+
+        /// <summary>Emote bubble auto-hide + portrait mood revert timers.</summary>
+        void Update()
+        {
+            for (int i = 1; i < 4; i++)
+            {
+                if (_emoteBubbles[i] != null && _emoteBubbles[i].activeSelf && Time.time >= _emoteHideAt[i])
+                    _emoteBubbles[i].SetActive(false);
+                if (_botPortraits[i] != null && _portraitRevertAt[i] > 0f && Time.time >= _portraitRevertAt[i])
+                {
+                    _portraitRevertAt[i] = 0f;
+                    var front = BotCharacter.SeatPortrait(i, 0);
+                    if (front != null) _botPortraits[i].sprite = front;
+                }
+            }
         }
 
         /// <summary>开局流程：目标 Online 且已鉴权 → 直接联网；目标 Online 但未连上 →
@@ -225,6 +256,84 @@ namespace ChuanYue.App
             }
         }
 
+        /// <summary>Bot seat portraits next to the existing seat labels.
+        /// Seat 1 (下家/川妹子) right, seat 2 (对家/老茶客) top, seat 3
+        /// (上家/幺鸡哥) left; the human seat has no portrait. A missing
+        /// portrait file skips that seat silently (never crashes).</summary>
+        void BuildBotPortraits(GameObject canvas)
+        {
+            float[] px = { 830, 0, -830 };
+            float[] py = { 0, 300, 0 };
+            for (int seat = 1; seat < 4; seat++)
+            {
+                var sprite = BotCharacter.SeatPortrait(seat, 0);
+                if (sprite == null) continue;
+                var go = new GameObject("BotPortrait_" + seat);
+                go.transform.SetParent(canvas.transform, false);
+                var img = go.AddComponent<Image>();
+                img.sprite = sprite;
+                img.color = Color.white;
+                UiFactory.Place(img.GetComponent<RectTransform>(), px[seat - 1], py[seat - 1], 130, 195);
+                _botPortraits[seat] = img;
+                BuildEmoteBubble(canvas, seat);
+            }
+        }
+
+        /// <summary>Speech bubble hidden next to a bot portrait; shown by
+        /// ShowBotEmote and auto-hidden by Update. Plain text + solid
+        /// background (existing UI primitives only, no animation system).</summary>
+        void BuildEmoteBubble(GameObject canvas, int seat)
+        {
+            float[] bx = { 830, 210, -830 };
+            float[] by = { 150, 300, 150 };
+            var go = new GameObject("BotEmote_" + seat);
+            go.transform.SetParent(canvas.transform, false);
+            var img = go.AddComponent<Image>();
+            img.color = Palette.PopupTop;
+            UiFactory.Place(img.GetComponent<RectTransform>(), bx[seat - 1], by[seat - 1], 280, 60);
+            var t = UiFactory.MakeText(go, "Text", "", 24, Palette.Ink);
+            var rt = t.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            go.SetActive(false);
+            _emoteBubbles[seat] = go;
+            _emoteTexts[seat] = t;
+        }
+
+        void ShowBotEmote(int seat, string text)
+        {
+            if (seat < 1 || seat > 3) return;
+            if (_emoteBubbles[seat] == null || _emoteTexts[seat] == null) return;
+            _emoteTexts[seat].text = text;
+            _emoteBubbles[seat].SetActive(true);
+            _emoteHideAt[seat] = Time.time + 2.5f;
+        }
+
+        /// <summary>Swap a bot portrait to a mood variant (1=side, 2=laugh)
+        /// for a few seconds, then Update reverts it to the front portrait.</summary>
+        void SetBotMood(int seat, int variant, float seconds)
+        {
+            if (seat < 1 || seat > 3 || _botPortraits[seat] == null) return;
+            var sprite = BotCharacter.SeatPortrait(seat, variant);
+            if (sprite == null) return;
+            _botPortraits[seat].sprite = sprite;
+            _portraitRevertAt[seat] = Time.time + seconds;
+        }
+
+        void ShowBotHu(int seat, int fan)
+        {
+            if (seat < 1 || seat > 3) return;
+            SetBotMood(seat, 2, 3f);
+            ShowBotEmote(seat, "胡了！" + (fan > 0 ? fan + "番" : ""));
+        }
+
+        void ShowBotGang(int seat)
+        {
+            if (seat < 1 || seat > 3) return;
+            SetBotMood(seat, 1, 2f);
+            ShowBotEmote(seat, "杠！");
+        }
+
         void Refresh()
         {
             if (_online && _server != null && _server.State != null)
@@ -239,6 +348,17 @@ namespace ChuanYue.App
         {
             if (_game == null || _game.seats[0] == null) return;
             BuildHand(_game.seats[0].hand, tile => { if (_game.HumanDiscard(tile)) Refresh(); });
+            // Bot discard emote: lastDiscardSeat changes once per discard.
+            // The cache stops the same discard from emoting twice (DoDiscard
+            // fires OnStateChanged twice when the human can claim it).
+            int ds = _game.lastDiscardSeat;
+            int dt = _game.lastDiscardTile;
+            if (ds >= 1 && ds <= 3 && (ds != _lastDiscardSeat || dt != _lastDiscardTile))
+            {
+                _lastDiscardSeat = ds; _lastDiscardTile = dt;
+                var brain = _game.seats[ds].brain;
+                ShowBotEmote(ds, brain != null ? brain.PickEmote() : BotCharacter.RandomEmote());
+            }
             if (_game.gameOver) ShowResult();
         }
 
@@ -262,6 +382,52 @@ namespace ChuanYue.App
                 {
                     if (_seatLabels[i] == null) continue;
                     _seatLabels[i].text = i == 0 ? "本家" : st.seats[i].name + " ×" + st.seats[i].handCount;
+                }
+            }
+            // Online bot emotes, driven by the server snapshot: discard
+            // (lastDiscardSeat), Hu (seat state "hu") and gang (gang array
+            // growth). Trackers reset on a new game (awaiting_missing).
+            if (st.phase == "awaiting_missing")
+            {
+                _onlineDiscardSeen = false;
+                _lastOnlineDiscardSeat = -2;
+                for (int i = 1; i < 4; i++)
+                {
+                    _onlineHuShown[i] = false;
+                    _onlineGangCounts[i] = -1;
+                    var front = BotCharacter.SeatPortrait(i, 0);
+                    if (_botPortraits[i] != null && front != null) _botPortraits[i].sprite = front;
+                }
+            }
+            else
+            {
+                if (st.lastDiscardSeat >= 1 && st.lastDiscardSeat <= 3 && _onlineDiscardSeen
+                    && st.lastDiscardSeat != _lastOnlineDiscardSeat)
+                    ShowBotEmote(st.lastDiscardSeat, BotCharacter.RandomEmote());
+                _onlineDiscardSeen = true;
+                _lastOnlineDiscardSeat = st.lastDiscardSeat;
+                if (st.seats != null)
+                {
+                    for (int i = 1; i < 4 && i < st.seats.Length; i++)
+                    {
+                        var sd = st.seats[i];
+                        if (sd == null) continue;
+                        if (sd.state == "hu" && !_onlineHuShown[i])
+                        {
+                            _onlineHuShown[i] = true;
+                            SetBotMood(i, 2, 3f);
+                            ShowBotEmote(i, "胡了！" + (sd.huFan > 0 ? sd.huFan + "番" : ""));
+                        }
+                        int gc = sd.gang != null ? sd.gang.Length : 0;
+                        if (_onlineGangCounts[i] < 0) _onlineGangCounts[i] = gc;
+                        else if (gc > _onlineGangCounts[i])
+                        {
+                            _onlineGangCounts[i] = gc;
+                            SetBotMood(i, 1, 2f);
+                            ShowBotEmote(i, "杠！");
+                        }
+                        else if (gc < _onlineGangCounts[i]) _onlineGangCounts[i] = gc;
+                    }
                 }
             }
             if (_statusText != null)

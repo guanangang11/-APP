@@ -4,8 +4,8 @@ namespace ChuanYue.App
 {
     /// <summary>Own 3D character art, generated procedurally by
     /// hidden_files/gen_characters.py. No original assets are used: the
-    /// two low-poly models (chuanmeizi / laochake), their albedo + face
-    /// textures and the six half-body portraits are all drawn / built by
+    /// three low-poly models (chuanmeizi / laochake / yaojige), their albedo + face
+    /// textures and the nine half-body portraits are all drawn / built by
     /// that script in our own Sichuan style. Loaded at runtime from
     /// Resources/Models and Resources/Art/Characters so no scene holds
     /// references, matching the project's runtime-built architecture.
@@ -19,12 +19,15 @@ namespace ChuanYue.App
         // 3D models (.obj in Resources/Models, imported as GameObjects).
         public static GameObject ChuanmeiziModel { get { return Model("chuanmeizi"); } }
         public static GameObject LaochakeModel  { get { return Model("laochake"); } }
+        public static GameObject YaojigeModel   { get { return Model("yaojige"); } }
 
         // Albedo atlases + face textures (1024x1024, Default import).
         public static Texture2D ChuanmeiziAlbedo { get { return Tex("chuanmeizi_albedo"); } }
         public static Texture2D ChuanmeiziFace   { get { return Tex("chuanmeizi_face"); } }
         public static Texture2D LaochakeAlbedo  { get { return Tex("laochake_albedo"); } }
         public static Texture2D LaochakeFace    { get { return Tex("laochake_face"); } }
+        public static Texture2D YaojigeAlbedo   { get { return Tex("yaojige_albedo"); } }
+        public static Texture2D YaojigeFace     { get { return Tex("yaojige_face"); } }
 
         // Half-body portraits (1024x1536, Sprite import).
         public static Sprite ChuanmeiziFront { get { return Sprite("chuanmeizi_portrait_front"); } }
@@ -33,6 +36,9 @@ namespace ChuanYue.App
         public static Sprite LaochakeFront  { get { return Sprite("laochake_portrait_front"); } }
         public static Sprite LaochakeSide   { get { return Sprite("laochake_portrait_side"); } }
         public static Sprite LaochakeLaugh  { get { return Sprite("laochake_portrait_laugh"); } }
+        public static Sprite YaojigeFront   { get { return Sprite("yaojige_portrait_front"); } }
+        public static Sprite YaojigeSide    { get { return Sprite("yaojige_portrait_side"); } }
+        public static Sprite YaojigeLaugh   { get { return Sprite("yaojige_portrait_laugh"); } }
 
         public static Sprite ChuanmeiziPortrait(int index)
         {
@@ -51,6 +57,16 @@ namespace ChuanYue.App
                 case 1: return LaochakeSide;
                 case 2: return LaochakeLaugh;
                 default: return LaochakeFront;
+            }
+        }
+
+        public static Sprite YaojigePortrait(int index)
+        {
+            switch (index)
+            {
+                case 1: return YaojigeSide;
+                case 2: return YaojigeLaugh;
+                default: return YaojigeFront;
             }
         }
 

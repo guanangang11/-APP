@@ -16,6 +16,10 @@ namespace ChuanYue.App
         private UnityEngine.UI.Text _diamondsText;
         private UnityEngine.UI.Text _connText;
         private GameObject _panelRoot;
+        // Hall character showcase: featured portrait + three small ones.
+        private UnityEngine.UI.Image _featuredPortrait;
+        private UnityEngine.UI.Text _featuredName;
+        private int _featuredBot; // 0=川妹子, 1=老茶客, 2=幺鸡哥; PlayerPrefs "cy_hall_character"
 
         void Start()
         {
@@ -25,6 +29,7 @@ namespace ChuanYue.App
             BuildSideEntries(canvas.gameObject);
             BuildBottomBar(canvas.gameObject);
             BuildLeftColumn(canvas.gameObject);
+            BuildCharacterShowcase(canvas.gameObject);
             _panelRoot = new GameObject("Panels");
             _panelRoot.transform.SetParent(canvas.transform, false);
             RefreshCurrency();
@@ -163,6 +168,56 @@ namespace ChuanYue.App
                     items[i] == "商城" ? HallArt.BtnShop : null);
                 UiFactory.Place(b.GetComponent<RectTransform>(), -1080, 300 - i * 110, 200, 80);
             }
+        }
+
+        /// <summary>Character showcase, left-centre (free of all buttons):
+        /// a large featured portrait + name, and three small portraits below
+        /// it. Tapping a small portrait switches the featured character
+        /// (display only, saved to PlayerPrefs "cy_hall_character"; the
+        /// game itself is untouched). A missing portrait file hides that
+        /// image instead of crashing. The 3D lobby character built in
+        /// World.cs is untouched.</summary>
+        void BuildCharacterShowcase(GameObject canvas)
+        {
+            _featuredBot = PlayerPrefs.GetInt("cy_hall_character", 0);
+            if (_featuredBot < 0 || _featuredBot > 2) _featuredBot = 0;
+            var root = new GameObject("CharacterShowcase");
+            root.transform.SetParent(canvas.transform, false);
+            var cap = UiFactory.MakeText(root, "TxtShowcaseCap", "大厅角色", 26, Color.white);
+            UiFactory.Place(cap.GetComponent<RectTransform>(), -520, 260, 220, 50);
+            var featured = BotCharacter.Portrait(_featuredBot, 0);
+            if (featured != null)
+            {
+                var go = new GameObject("ImgFeatured");
+                go.transform.SetParent(root.transform, false);
+                _featuredPortrait = go.AddComponent<UnityEngine.UI.Image>();
+                _featuredPortrait.sprite = featured;
+                _featuredPortrait.color = Color.white;
+                UiFactory.Place(_featuredPortrait.GetComponent<RectTransform>(), -520, 60, 220, 330);
+            }
+            _featuredName = UiFactory.MakeText(root, "TxtFeaturedName", BotCharacter.Names[_featuredBot], 30, Palette.GoldBtn);
+            UiFactory.Place(_featuredName.GetComponent<RectTransform>(), -520, -140, 220, 50);
+            float[] sx = { -680, -500, -320 };
+            for (int i = 0; i < 3; i++)
+            {
+                int idx = i;
+                var b = UiFactory.MakeButton(root, "Showcase_" + BotCharacter.Names[i], "", Palette.BlueBtn,
+                    () => SelectHallCharacter(idx), BotCharacter.Portrait(i, 0));
+                UiFactory.Place(b.GetComponent<RectTransform>(), sx[i], -300, 110, 165);
+                var n = UiFactory.MakeText(root, "ShowcaseName_" + i, BotCharacter.Names[i], 24, Color.white);
+                UiFactory.Place(n.GetComponent<RectTransform>(), sx[i], -400, 130, 40);
+            }
+        }
+
+        void SelectHallCharacter(int index)
+        {
+            if (index < 0 || index > 2) return;
+            _featuredBot = index;
+            PlayerPrefs.SetInt("cy_hall_character", index);
+            PlayerPrefs.Save();
+            var sprite = BotCharacter.Portrait(index, 0);
+            if (_featuredPortrait != null && sprite != null) _featuredPortrait.sprite = sprite;
+            if (_featuredName != null) _featuredName.text = BotCharacter.Names[index];
         }
 
         void RefreshCurrency()

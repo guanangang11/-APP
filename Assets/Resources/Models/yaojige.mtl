@@ -1,0 +1,73 @@
+# ChuanYue Mahjong procedural character materials: yaojige
+newmtl skin
+Ka 0.937 0.765 0.596
+Kd 0.937 0.765 0.596
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_albedo.png
+
+newmtl hair
+Ka 0.118 0.118 0.149
+Kd 0.118 0.118 0.149
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_albedo.png
+
+newmtl top
+Ka 0.180 0.608 0.416
+Kd 0.180 0.608 0.416
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_albedo.png
+
+newmtl bottom
+Ka 0.227 0.271 0.337
+Kd 0.227 0.271 0.337
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_albedo.png
+
+newmtl shoes
+Ka 0.961 0.949 0.918
+Kd 0.961 0.949 0.918
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_albedo.png
+
+newmtl accessory
+Ka 0.961 0.949 0.918
+Kd 0.961 0.949 0.918
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_albedo.png
+
+newmtl gold
+Ka 0.969 0.835 0.427
+Kd 0.969 0.835 0.427
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_albedo.png
+
+newmtl face
+Ka 0.937 0.765 0.596
+Kd 0.937 0.765 0.596
+Ks 0.150 0.150 0.150
+Ns 24.0
+d 1.0
+illum 2
+map_Kd yaojige_face.png
+
