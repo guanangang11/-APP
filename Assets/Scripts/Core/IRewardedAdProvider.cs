@@ -54,16 +54,16 @@ namespace ChuanYue.App
                 onResult(new RewardedAdResult { status = RewardedAdStatus.Success, rewardBeans = RewardedAdService.RewardBeans, message = "模拟广告完成" });
                 yield break;
             }
-            var box = Panels.OpenPanel(uiRoot, "观看广告");
-            var body = UiFactory.MakeText(box, "Body", "模拟广告（测试）\n观看 15 秒广告可领取 " + BeansFormat.Format(RewardedAdService.RewardBeans) + " 豆。\n真实广告接通前不产生真实广告展示。", 26, Palette.Ink);
+            var box = Panels.OpenPanel(uiRoot, Localization.Get("观看广告"));
+            var body = UiFactory.MakeText(box, "Body", Localization.Get("模拟广告（测试）\n观看 15 秒广告可领取 ") + BeansFormat.Format(RewardedAdService.RewardBeans) + Localization.Get(" 豆。\n真实广告接通前不产生真实广告展示。"), 26, Palette.Ink);
             UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 260);
-            var ok = UiFactory.MakeButton(box, "BtnWatchAd", "观看并领取 " + BeansFormat.Format(RewardedAdService.RewardBeans) + " 豆", Palette.GoldBtn, () =>
+            var ok = UiFactory.MakeButton(box, "BtnWatchAd", Localization.Get("观看并领取 ") + BeansFormat.Format(RewardedAdService.RewardBeans) + Localization.Get(" 豆"), Palette.GoldBtn, () =>
             {
                 UnityEngine.Object.Destroy(box.transform.parent.gameObject);
                 onResult(new RewardedAdResult { status = RewardedAdStatus.Success, rewardBeans = RewardedAdService.RewardBeans, message = "广告观看完成" });
             });
             UiFactory.Place(ok.GetComponent<RectTransform>(), -180, -220, 320, 80);
-            var cancel = UiFactory.MakeButton(box, "BtnCancelAd", "取消", Palette.BlueBtn, () =>
+            var cancel = UiFactory.MakeButton(box, "BtnCancelAd", Localization.Get("取消"), Palette.BlueBtn, () =>
             {
                 UnityEngine.Object.Destroy(box.transform.parent.gameObject);
                 onResult(new RewardedAdResult { status = RewardedAdStatus.Cancelled, message = "用户取消观看广告" });
@@ -162,7 +162,7 @@ namespace ChuanYue.App
             }
             if (!CanWatchToday())
             {
-                onDone(false, "今日看广告次数已用完（每日 " + DailyMax + " 次），明天再来或充值钻石。");
+                onDone(false, Localization.Get("今日看广告次数已用完（每日 ") + DailyMax + Localization.Get(" 次），明天再来或充值钻石。"));
                 return;
             }
             var provider = RewardedAdFactory.Default();
@@ -182,7 +182,7 @@ namespace ChuanYue.App
                 profile.AddBeans(granted);
                 PlayerPrefs.SetInt(TodayKey(), WatchedToday() + 1);
                 PlayerPrefs.Save();
-                onDone(true, "已领取 " + BeansFormat.Format(granted) + " 豆（今日还可看 " + RemainingToday() + " 次）。");
+                onDone(true, Localization.Get("已领取 ") + BeansFormat.Format(granted) + Localization.Get(" 豆（今日还可看 ") + RemainingToday() + Localization.Get(" 次）。"));
             });
         }
 
@@ -195,7 +195,7 @@ namespace ChuanYue.App
                 if (!ok || start == null || string.IsNullOrEmpty(start.adToken))
                 {
                     string err = start != null ? start.error ?? "" : "";
-                    if (err == "daily_limit") onDone(false, "今日看广告次数已用完（每日 " + DailyMax + " 次），明天再来或充值钻石。");
+                    if (err == "daily_limit") onDone(false, Localization.Get("今日看广告次数已用完（每日 ") + DailyMax + Localization.Get(" 次），明天再来或充值钻石。"));
                     else onDone(false, "领广告失败，请检查网络后重试");
                     return;
                 }
@@ -220,7 +220,7 @@ namespace ChuanYue.App
                             return;
                         }
                         profile.SyncCurrency(done.beans, profile.Diamonds);
-                        onDone(true, "已领取 " + BeansFormat.Format(done.grantedBeans) + " 豆（今日还可看 " + done.remaining + " 次）。");
+                        onDone(true, Localization.Get("已领取 ") + BeansFormat.Format(done.grantedBeans) + Localization.Get(" 豆（今日还可看 ") + done.remaining + Localization.Get(" 次）。"));
                     });
                 });
             });

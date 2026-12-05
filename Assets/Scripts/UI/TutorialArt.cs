@@ -89,7 +89,9 @@ namespace ChuanYue.App
 
         private static Sprite Sprite(string name)
         {
-            return Resources.Load<Sprite>(Root + name);
+            // 走 ArtLocalized：教程演示图带画死的文字，英文模式优先
+            // 同名 _en 图，缺图回退原图。
+            return ArtLocalized.LoadSprite(Root + name);
         }
     }
 }

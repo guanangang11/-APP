@@ -129,10 +129,12 @@ namespace ChuanYue.App
         // batch 8 panel8_icon_* (riverlake/sect/wulin/hero/master/
         // grandmaster).
         // NOTE: PanelArtPostprocessor.cs marks these as Sprite on
-        // import; PanelArtSprite still tries Load<Sprite> first and
-        // falls back to Load<Texture2D> + Sprite.Create, cached per
-        // path, so a checkout whose .meta files were never imported
-        // also works; a missing file returns null either way.
+        // import; PanelArtSprite loads through ArtLocalized (English
+        // mode prefers the same-named _en image), tries Load<Sprite>
+        // first and falls back to Load<Texture2D> + Sprite.Create,
+        // cached per language + path, so a checkout whose .meta files
+        // were never imported also works; a missing file returns null
+        // either way.
         private const string PanelArtRoot = "Art/Panels/";
 
         private static readonly System.Collections.Generic.Dictionary<string, Sprite> PanelSpriteCache =
@@ -159,6 +161,10 @@ namespace ChuanYue.App
         }
         private const int TableFramePageSize = 12;
         private static int TableFramePage;
+        /// <summary>语言切换且实际语言发生变化时置位：语言回调重载大厅
+        /// 场景全量重建文字与字体，HallUI.Start 末尾检查本标记，置位则
+        /// 自动重开设置页（新语言），让大厅和设置页都即时刷新。</summary>
+        public static bool ReopenSettingsOnHallStart;
         private static int TableFramePageCount
         {
             get { return (TableFrameNames.Length + TableFramePageSize - 1) / TableFramePageSize; }
@@ -189,16 +195,19 @@ namespace ChuanYue.App
         private static Sprite PanelArtSprite(string name)
         {
             string path = PanelArtRoot + name;
+            // 缓存键带语言标记，切语言不串图；加载走 ArtLocalized：
+            // 面板整幅背景图英文模式优先同名 _en 图，缺图回退原图。
+            string key = (Localization.IsEnglish ? "en|" : "zh|") + path;
             Sprite cached;
-            if (PanelSpriteCache.TryGetValue(path, out cached)) return cached;
-            Sprite sprite = Resources.Load<Sprite>(path);
+            if (PanelSpriteCache.TryGetValue(key, out cached)) return cached;
+            Sprite sprite = ArtLocalized.LoadSprite(path);
             if (sprite == null)
             {
-                var tex = Resources.Load<Texture2D>(path);
+                var tex = ArtLocalized.LoadTexture(path);
                 if (tex != null)
                     sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
             }
-            PanelSpriteCache[path] = sprite;
+            PanelSpriteCache[key] = sprite;
             return sprite;
         }
 
@@ -485,7 +494,7 @@ namespace ChuanYue.App
         public static void ShowProfile(GameObject parent, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, Localization.Get("个人资料"), null, 0); // 珊瑚弹窗背景
-            Body(box, p.PlayerName + Localization.Get("\n等级 Lv") + p.Level + Localization.Get("\n豆 ") + BeansFormat.Format(p.Beans) + Localization.Get("\n钻 ") + p.Diamonds);
+            Body(box, Localization.GetName(p.PlayerName) + Localization.Get("\n等级 Lv") + p.Level + Localization.Get("\n豆 ") + BeansFormat.Format(p.Beans) + Localization.Get("\n钻 ") + p.Diamonds);
             var rename = UiFactory.MakeButton(box, "BtnRename", Localization.Get("改名"), Palette.GoldBtn, () => {
                 p.SetName(Localization.Get("川悦牌友") + Random.Range(1000, 9999)); SfxManager.PlaySuccess(); refresh();
                 Object.Destroy(box.transform.parent.gameObject);
@@ -500,13 +509,51 @@ namespace ChuanYue.App
             string lines = "";
             foreach (var m in mail.Mails)
                 lines += (m.read ? "✓ " : "● ") + Localization.Get(m.title) + Localization.Get("（") + "+" + BeansFormat.Format(m.rewardBeans) + Localization.Get(" 豆）") + (m.claimed ? Localization.Get(" 已领") : "") + "\n";
-            Body(box, lines == "" ? Localization.Get("没有新邮件") : lines);
+            var body = Body(box, lines == "" ? Localization.Get("没有新邮件") : lines);
+            // 数据来源切 ServerPanels（SERVERPANELS_158 对接点 2）：先用入参
+            // 本地数据立即渲染（上面），FetchMails 回调回来后用「服务器优先、
+            // PlayerPrefs 快照缓存（cy_serverpanels_mails）兜底」的数据重渲染；
+            // 领取改走 ServerPanels.ClaimMail（服务器条目用响应 beans 对齐
+            // 余额，本地条目走 ServerPanels.LocalMails 共享实例）。
+            var fetchedMails = new System.Collections.Generic.List<PanelMail>();
+            bool hasFetchedMails = false;
             var claim = UiFactory.MakeButton(box, "BtnClaimAll", Localization.Get("一键领取"), Palette.GoldBtn, () => {
-                foreach (var m in mail.Mails) mail.Claim(m, p);
-                SfxManager.PlaySuccess(); SfxManager.PlayCoin();
-                refresh(); Object.Destroy(box.transform.parent.gameObject);
+                if (!hasFetchedMails)
+                {
+                    foreach (var m in mail.Mails) mail.Claim(m, p);
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh(); Object.Destroy(box.transform.parent.gameObject);
+                    return;
+                }
+                int pendingClaims = 0;
+                foreach (var m in fetchedMails) if (!m.claimed) pendingClaims++;
+                bool claimSettled = false;
+                System.Action finishClaim = () => {
+                    if (claimSettled) return;
+                    claimSettled = true;
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh();
+                    if (box != null) Object.Destroy(box.transform.parent.gameObject);
+                };
+                if (pendingClaims == 0) { finishClaim(); return; }
+                foreach (var m in fetchedMails)
+                {
+                    if (m.claimed) continue;
+                    ServerPanels.ClaimMail(m, p, (ok, got) => {
+                        pendingClaims--;
+                        if (pendingClaims <= 0) finishClaim();
+                    });
+                }
             }, null, MJCommonArt.Icon2(0)); // 金币图标
             UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 220, 80);
+            ServerPanels.FetchMails(list => {
+                if (body == null || list == null) return;
+                fetchedMails = list; hasFetchedMails = true;
+                string fetchedLines = "";
+                foreach (var m in list)
+                    fetchedLines += (m.read ? "✓ " : "● ") + Localization.Get(m.title) + Localization.Get("（") + "+" + BeansFormat.Format(m.rewardBeans) + Localization.Get(" 豆）") + (m.claimed ? Localization.Get(" 已领") : "") + "\n";
+                body.text = fetchedLines == "" ? Localization.Get("没有新邮件") : fetchedLines;
+            });
         }
 
         public static void ShowMember(GameObject parent, ProfileStore p, System.Action refresh)
@@ -552,13 +599,52 @@ namespace ChuanYue.App
             foreach (var t in tasks.Tasks)
                 lines += Localization.Get(t.title) + " " + t.progress + "/" + t.target + "  +" + BeansFormat.Format(t.rewardBeans) + Localization.Get(" 豆") +
                          (t.claimed ? Localization.Get(" 已领") : t.Done ? Localization.Get(" 可领") : "") + "\n";
-            Body(box, lines);
+            var body = Body(box, lines);
+            // 数据来源切 ServerPanels（SERVERPANELS_158 对接点 1）：先用入参
+            // 本地数据立即渲染（上面），FetchTasks 回调回来后用「服务器优先、
+            // PlayerPrefs 快照缓存（cy_serverpanels_tasks）兜底」的数据重渲染；
+            // 领取改走 ServerPanels.ClaimTask（服务器条目用响应 beans 对齐
+            // 余额，本地条目走 ServerPanels.LocalTasks 共享实例）。
+            var fetchedTasks = new System.Collections.Generic.List<PanelTask>();
+            bool hasFetchedTasks = false;
             var claim = UiFactory.MakeButton(box, "BtnClaim", Localization.Get("领取已完成奖励"), Palette.GoldBtn, () => {
-                foreach (var t in tasks.Tasks) tasks.Claim(t, p);
-                SfxManager.PlaySuccess(); SfxManager.PlayCoin();
-                refresh(); Object.Destroy(box.transform.parent.gameObject);
+                if (!hasFetchedTasks)
+                {
+                    foreach (var t in tasks.Tasks) tasks.Claim(t, p);
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh(); Object.Destroy(box.transform.parent.gameObject);
+                    return;
+                }
+                int pendingClaims = 0;
+                foreach (var t in fetchedTasks) if (!t.claimed) pendingClaims++;
+                bool claimSettled = false;
+                System.Action finishClaim = () => {
+                    if (claimSettled) return;
+                    claimSettled = true;
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh();
+                    if (box != null) Object.Destroy(box.transform.parent.gameObject);
+                };
+                if (pendingClaims == 0) { finishClaim(); return; }
+                foreach (var t in fetchedTasks)
+                {
+                    if (t.claimed) continue;
+                    ServerPanels.ClaimTask(t, p, (ok, got) => {
+                        pendingClaims--;
+                        if (pendingClaims <= 0) finishClaim();
+                    });
+                }
             }, null, MJCommonArt.Icon2(4)); // 任务图标
             UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -220, 260, 80);
+            ServerPanels.FetchTasks(list => {
+                if (body == null || list == null) return;
+                fetchedTasks = list; hasFetchedTasks = true;
+                string fetchedLines = "";
+                foreach (var t in list)
+                    fetchedLines += Localization.Get(t.title) + " " + t.progress + "/" + t.target + "  +" + BeansFormat.Format(t.rewardBeans) + Localization.Get(" 豆") +
+                             (t.claimed ? Localization.Get(" 已领") : t.Done ? Localization.Get(" 可领") : "") + "\n";
+                body.text = fetchedLines;
+            });
         }
 
         public static void ShowRank(GameObject parent)
@@ -566,7 +652,18 @@ namespace ChuanYue.App
             var box = OpenPanel(parent, Localization.Get("排行"));
             ApplyPanelBg(box, 10); // 菊花
             AddOverlay(box, MJCommonArt.Frame2(6), 430, 250, 100, 100); // 皇冠框装饰
-            Body(box, Localization.Get("本周豆王榜（人机榜单，每日刷新）：\n1. 川妹子  128400 亿\n2. 老茶客  96200 亿\n3. 幺鸡哥  87100 亿\n4. 你  ") + BeansFormat.Format(new ProfileStore().Beans) + Localization.Get(" 豆"));
+            var body = Body(box, Localization.Get("本周豆王榜（人机榜单，每日刷新）：\n1. 川妹子  128400 亿\n2. 老茶客  96200 亿\n3. 幺鸡哥  87100 亿\n4. 你  ") + BeansFormat.Format(new ProfileStore().Beans) + Localization.Get(" 豆"));
+            // 数据来源切 ServerPanels（SERVERPANELS_158 对接点 3）：
+            // FetchRankings("beans") 服务器优先、PlayerPrefs 快照缓存
+            // （cy_serverpanels_ranks_beans）兜底，回调后重渲染；回调空表
+            // （离线且无缓存）时保留上面的本地拼榜。
+            ServerPanels.FetchRankings("beans", rows => {
+                if (body == null || rows == null || rows.Count == 0) return;
+                string fetchedLines = Localization.Get("本周豆王榜（人机榜单，每日刷新）：") + "\n";
+                foreach (var r in rows)
+                    fetchedLines += r.rank + ". " + Localization.Get(r.nickname) + "  " + BeansFormat.Format(r.beans) + Localization.Get(" 豆") + "\n";
+                body.text = fetchedLines;
+            });
         }
 
         /// <summary>Task / achievement panel with 64 sub-tabs (batch 1
@@ -579,8 +676,9 @@ namespace ChuanYue.App
         /// matching TaskBg; the claim button keeps the original claim-all
         /// behaviour and carries the task icon. Tabs only switch the
         /// background: TaskStore has no category field to filter the list
-        /// by. Old ShowTasks is untouched; HallUI still calls it until
-        /// its call site is switched.</summary>
+        /// by. HallUI calls this variant; data comes through ServerPanels
+        /// exactly like ShowTasks (local render first, FetchTasks callback
+        /// re-renders, claims via ServerPanels.ClaimTask).</summary>
         public static void ShowTasksTabs(GameObject parent, TaskStore tasks, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, Localization.Get("任务 / 成就"));
@@ -594,12 +692,51 @@ namespace ChuanYue.App
             AddPanelArtTabs(box, TaskTabLabels, TaskBg);
             var taskIcon = PanelIcon("task");
             AddPanelArtEmblem(box, taskIcon);
+            // 数据来源切 ServerPanels（与 ShowTasks 同模式）：先用入参
+            // 本地数据立即渲染（上面），FetchTasks 回调回来后用「服务器
+            // 优先、PlayerPrefs 快照缓存（cy_serverpanels_tasks）兜底」的
+            // 数据重渲染；领取改走 ServerPanels.ClaimTask（服务器条目用
+            // 响应 beans 对齐余额，本地条目走 ServerPanels.LocalTasks）。
+            var fetchedTasks = new System.Collections.Generic.List<PanelTask>();
+            bool hasFetchedTasks = false;
             var claim = UiFactory.MakeButton(box, "BtnClaim", Localization.Get("领取已完成奖励"), Palette.GoldBtn, () => {
-                foreach (var t in tasks.Tasks) tasks.Claim(t, p);
-                SfxManager.PlaySuccess(); SfxManager.PlayCoin();
-                refresh(); Object.Destroy(box.transform.parent.gameObject);
+                if (!hasFetchedTasks)
+                {
+                    foreach (var t in tasks.Tasks) tasks.Claim(t, p);
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh(); Object.Destroy(box.transform.parent.gameObject);
+                    return;
+                }
+                int pendingClaims = 0;
+                foreach (var t in fetchedTasks) if (!t.claimed) pendingClaims++;
+                bool claimSettled = false;
+                System.Action finishClaim = () => {
+                    if (claimSettled) return;
+                    claimSettled = true;
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh();
+                    if (box != null) Object.Destroy(box.transform.parent.gameObject);
+                };
+                if (pendingClaims == 0) { finishClaim(); return; }
+                foreach (var t in fetchedTasks)
+                {
+                    if (t.claimed) continue;
+                    ServerPanels.ClaimTask(t, p, (ok, got) => {
+                        pendingClaims--;
+                        if (pendingClaims <= 0) finishClaim();
+                    });
+                }
             }, null, taskIcon); // 任务图标
             UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -280, 260, 80);
+            ServerPanels.FetchTasks(list => {
+                if (body == null || list == null) return;
+                fetchedTasks = list; hasFetchedTasks = true;
+                string fetchedLines = "";
+                foreach (var t in list)
+                    fetchedLines += Localization.Get(t.title) + " " + t.progress + "/" + t.target + "  +" + BeansFormat.Format(t.rewardBeans) + Localization.Get(" 豆") +
+                             (t.claimed ? Localization.Get(" 已领") : t.Done ? Localization.Get(" 可领") : "") + "\n";
+                body.text = fetchedLines;
+            });
         }
 
         /// <summary>Mail panel with 64 sub-tabs (batch 1 system / reward /
@@ -610,8 +747,10 @@ namespace ChuanYue.App
         /// in MailBgNames order; paged 16 x 4 by AddPanelArtTabs).
         /// Tapping a tab paints the matching
         /// MailBg; the claim-all button keeps the original behaviour and
-        /// carries the mail icon. Old ShowMail is untouched; HallUI still
-        /// calls it until its call site is switched.</summary>
+        /// carries the mail icon. HallUI calls this variant; data comes
+        /// through ServerPanels exactly like ShowMail (local render first,
+        /// FetchMails callback re-renders, claims via
+        /// ServerPanels.ClaimMail).</summary>
         public static void ShowMailTabs(GameObject parent, MailStore mail, ProfileStore p, System.Action refresh)
         {
             var box = OpenPanel(parent, Localization.Get("邮件"));
@@ -624,12 +763,50 @@ namespace ChuanYue.App
             AddPanelArtTabs(box, MailTabLabels, MailBg);
             var mailIcon = PanelIcon("mail");
             AddPanelArtEmblem(box, mailIcon);
+            // 数据来源切 ServerPanels（与 ShowMail 同模式）：先用入参
+            // 本地数据立即渲染（上面），FetchMails 回调回来后用「服务器
+            // 优先、PlayerPrefs 快照缓存（cy_serverpanels_mails）兜底」的
+            // 数据重渲染；领取改走 ServerPanels.ClaimMail（服务器条目用
+            // 响应 beans 对齐余额，本地条目走 ServerPanels.LocalMails）。
+            var fetchedMails = new System.Collections.Generic.List<PanelMail>();
+            bool hasFetchedMails = false;
             var claim = UiFactory.MakeButton(box, "BtnClaimAll", Localization.Get("一键领取"), Palette.GoldBtn, () => {
-                foreach (var m in mail.Mails) mail.Claim(m, p);
-                SfxManager.PlaySuccess(); SfxManager.PlayCoin();
-                refresh(); Object.Destroy(box.transform.parent.gameObject);
+                if (!hasFetchedMails)
+                {
+                    foreach (var m in mail.Mails) mail.Claim(m, p);
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh(); Object.Destroy(box.transform.parent.gameObject);
+                    return;
+                }
+                int pendingClaims = 0;
+                foreach (var m in fetchedMails) if (!m.claimed) pendingClaims++;
+                bool claimSettled = false;
+                System.Action finishClaim = () => {
+                    if (claimSettled) return;
+                    claimSettled = true;
+                    SfxManager.PlaySuccess(); SfxManager.PlayCoin();
+                    refresh();
+                    if (box != null) Object.Destroy(box.transform.parent.gameObject);
+                };
+                if (pendingClaims == 0) { finishClaim(); return; }
+                foreach (var m in fetchedMails)
+                {
+                    if (m.claimed) continue;
+                    ServerPanels.ClaimMail(m, p, (ok, got) => {
+                        pendingClaims--;
+                        if (pendingClaims <= 0) finishClaim();
+                    });
+                }
             }, null, mailIcon); // 邮件图标
             UiFactory.Place(claim.GetComponent<RectTransform>(), 0, -280, 220, 80);
+            ServerPanels.FetchMails(list => {
+                if (body == null || list == null) return;
+                fetchedMails = list; hasFetchedMails = true;
+                string fetchedLines = "";
+                foreach (var m in list)
+                    fetchedLines += (m.read ? "✓ " : "● ") + Localization.Get(m.title) + Localization.Get("（") + "+" + BeansFormat.Format(m.rewardBeans) + Localization.Get(" 豆）") + (m.claimed ? Localization.Get(" 已领") : "") + "\n";
+                body.text = fetchedLines == "" ? Localization.Get("没有新邮件") : fetchedLines;
+            });
         }
 
         /// <summary>Rank panel with 64 sub-tabs (batch 1 wealth / winrate /
@@ -641,9 +818,10 @@ namespace ChuanYue.App
         /// Tapping a tab paints the matching RankBg; the rank
         /// icon sits as the tab-row emblem (this panel has no action
         /// button to hang it on). The crown overlay of old ShowRank is
-        /// dropped here: the tab rows occupy that corner. Old ShowRank is
-        /// untouched; HallUI still calls it until its call site is
-        /// switched.</summary>
+        /// dropped here: the tab rows occupy that corner. HallUI calls
+        /// this variant; rankings come through ServerPanels.FetchRankings
+        /// exactly like ShowRank (local board first, fetch callback
+        /// re-renders when rows are non-empty).</summary>
         public static void ShowRankTabs(GameObject parent)
         {
             var box = OpenPanel(parent, Localization.Get("排行"));
@@ -652,6 +830,17 @@ namespace ChuanYue.App
             UiFactory.Place(body.GetComponent<RectTransform>(), 0, -60, 1100, 380);
             AddPanelArtTabs(box, RankTabLabels, RankBg);
             AddPanelArtEmblem(box, PanelIcon("rank"));
+            // 数据来源切 ServerPanels（与 ShowRank 同模式）：
+            // FetchRankings("beans") 服务器优先、PlayerPrefs 快照缓存
+            // （cy_serverpanels_ranks_beans）兜底，回调后重渲染；回调空表
+            // （离线且无缓存）时保留上面的本地拼榜。
+            ServerPanels.FetchRankings("beans", rows => {
+                if (body == null || rows == null || rows.Count == 0) return;
+                string fetchedLines = Localization.Get("本周豆王榜（人机榜单，每日刷新）：") + "\n";
+                foreach (var r in rows)
+                    fetchedLines += r.rank + ". " + Localization.Get(r.nickname) + "  " + BeansFormat.Format(r.beans) + Localization.Get(" 豆") + "\n";
+                body.text = fetchedLines;
+            });
         }
 
         /// <summary>Settings: sound / music / night mode / match-focus
@@ -664,8 +853,12 @@ namespace ChuanYue.App
         /// 上一页 / 下一页 reopen pattern; keys cy_table_centre /
         /// cy_table_frame),
         /// plus a language row (跟随系统 / 中文 / English, stored as
-        /// Localization.LanguageMode; tapping reopens the panel in the
-        /// new language).
+        /// Localization.LanguageMode; if the resolved language actually
+        /// changes, the hall scene reloads so every label and font is
+        /// rebuilt in the new language, and the settings panel reopens
+        /// on top of the fresh hall via ReopenSettingsOnHallStart),
+        /// and a server button opening ShowServerSettings (the address
+        /// lives in ServerConfig.ServerUrlKey; saving reconnects).
         /// Every option tap saves immediately and closes the panel (same
         /// pattern as the old toggles); page flips reopen the panel on
         /// the new page instead. Background and atmosphere choices apply
@@ -853,11 +1046,113 @@ namespace ChuanYue.App
                 var b = UiFactory.MakeButton(box, "BtnLang_" + mode, langLabel,
                     Localization.LanguageMode == mode ? Palette.GoldBtn : Palette.BlueBtn, () => {
                     SfxManager.PlayUiTap();
+                    int before = Localization.CurrentLanguage;
                     Localization.SetLanguageMode(mode);
-                    reopen();
+                    if (Localization.CurrentLanguage != before)
+                    {
+                        // 实际语言变了：全工程文字和字体都是建界面时写死的，
+                        // 原地改字改不干净——重载大厅场景全量重建，并让设置
+                        // 页在大厅建好后自动重开（ReopenSettingsOnHallStart）。
+                        ReopenSettingsOnHallStart = true;
+                        SceneLoader.LoadHall();
+                    }
+                    else reopen();
                 });
                 UiFactory.Place(b.GetComponent<RectTransform>(), -265 + mode * 270, -330, 260, 38);
             }
+            var serverBtn = UiFactory.MakeButton(box, "BtnServer", Localization.Get("服务器"), Palette.BlueBtn, () => {
+                SfxManager.PlayUiTap();
+                ShowServerSettings(parent);
+            });
+            UiFactory.Place(serverBtn.GetComponent<RectTransform>(), 495, -330, 170, 38);
+        }
+
+        /// <summary>服务器地址设置：显示当前地址（ServerConfig.BaseUrl，
+        /// 未自定义时是默认 http://127.0.0.1:3000），可输入新地址保存，
+        /// 或恢复默认。地址存 PlayerPrefs "cy_server_url"
+        /// （ServerConfig.ServerUrlKey）；BaseUrl 每次访问现读，保存后
+        /// REST 立即用新地址，但已建立的 WS 不会自动切换，所以保存和
+        /// 恢复默认都会先 Disconnect 再 EnsureConnectedAndLogin 重连。
+        /// 格式只校验 http:// / https:// 前缀，不合格播错误音并在面板内
+        /// 显示双语词条提示，不关面板。</summary>
+        public static void ShowServerSettings(GameObject parent)
+        {
+            var box = OpenPanel(parent, Localization.Get("服务器地址"));
+            var cur = UiFactory.MakeText(box, "TxtServerCur", Localization.Get("服务器地址") + Localization.Get("：") + ServerConfig.BaseUrl, 26, Palette.Ink);
+            UiFactory.Place(cur.GetComponent<RectTransform>(), 0, 180, 1000, 40);
+            var input = MakeInput(box, "InputServerUrl", ServerConfig.BaseUrl, Localization.Get("请输入服务器地址（如 https://example.com）"));
+            UiFactory.Place(input.GetComponent<RectTransform>(), 0, 90, 900, 64);
+            var hint = UiFactory.MakeText(box, "TxtServerHint", "", 26, Palette.Ink);
+            UiFactory.Place(hint.GetComponent<RectTransform>(), 0, 10, 1000, 40);
+            var save = UiFactory.MakeButton(box, "BtnServerSave", Localization.Get("保存并重连"), Palette.GoldBtn, () => {
+                SfxManager.PlayUiTap();
+                string url = input.text == null ? "" : input.text.Trim().TrimEnd('/');
+                bool valid = (url.StartsWith("http://") && url.Length > 7) || (url.StartsWith("https://") && url.Length > 8);
+                if (!valid)
+                {
+                    SfxManager.PlayError();
+                    hint.text = Localization.Get("服务器地址格式不正确");
+                    return;
+                }
+                PlayerPrefs.SetString(ServerConfig.ServerUrlKey, url);
+                PlayerPrefs.Save();
+                ReconnectToServer();
+                input.text = url;
+                cur.text = Localization.Get("服务器地址") + Localization.Get("：") + ServerConfig.BaseUrl;
+                hint.text = Localization.Get("服务器地址已保存");
+            });
+            UiFactory.Place(save.GetComponent<RectTransform>(), -180, -90, 320, 72);
+            var reset = UiFactory.MakeButton(box, "BtnServerReset", Localization.Get("恢复默认"), Palette.BlueBtn, () => {
+                SfxManager.PlayUiTap();
+                PlayerPrefs.DeleteKey(ServerConfig.ServerUrlKey);
+                PlayerPrefs.Save();
+                ReconnectToServer();
+                input.text = ServerConfig.BaseUrl;
+                cur.text = Localization.Get("服务器地址") + Localization.Get("：") + ServerConfig.BaseUrl;
+                hint.text = Localization.Get("服务器地址已保存");
+            });
+            UiFactory.Place(reset.GetComponent<RectTransform>(), 180, -90, 320, 72);
+        }
+
+        /// <summary>服务器地址变更后重连：旧 WS 不会自己切地址，先断开
+        /// 再走一遍连接+登录。失败不弹窗，大厅顶栏的在线/离线字会如实变。</summary>
+        private static void ReconnectToServer()
+        {
+            try
+            {
+                NetworkClient.Instance.Disconnect();
+                NetworkClient.Instance.EnsureConnectedAndLogin((ok, msg) => { });
+            }
+            catch { }
+        }
+
+        /// <summary>代码构建的输入框（UiFactory 没有现成的）：白底 Image +
+        /// InputField + 占位文本 + 正文文本，与 ClubPanel.MakeInput 同款。</summary>
+        private static InputField MakeInput(GameObject parent, string name, string text, string placeholder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent.transform, false);
+            var img = go.AddComponent<Image>();
+            img.color = Color.white;
+            var input = go.AddComponent<InputField>();
+            input.targetGraphic = img;
+            if (!string.IsNullOrEmpty(placeholder))
+            {
+                var ph = UiFactory.MakeText(go, "Placeholder", placeholder, 25, new Color(0.55f, 0.55f, 0.55f));
+                var prt = ph.GetComponent<RectTransform>();
+                prt.anchorMin = Vector2.zero; prt.anchorMax = Vector2.one;
+                prt.offsetMin = new Vector2(16, 0); prt.offsetMax = new Vector2(-16, 0);
+                ph.alignment = TextAnchor.MiddleLeft;
+                input.placeholder = ph;
+            }
+            var txt = UiFactory.MakeText(go, "Text", text ?? "", 25, Palette.Ink);
+            var trt = txt.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(16, 0); trt.offsetMax = new Vector2(-16, 0);
+            txt.alignment = TextAnchor.MiddleLeft;
+            input.textComponent = txt;
+            input.text = text ?? "";
+            return input;
         }
 
         public static void ShowSupport(GameObject parent)
@@ -1038,6 +1333,8 @@ namespace ChuanYue.App
                 string m = msgs[i];
                 var b = UiFactory.MakeButton(box, "Chat_" + i, Localization.Get(m), Palette.BlueBtn, () => {
                     SfxManager.PlayChat();
+                    // 成就统计（ACH_FULL_98）：快捷语点按是目前唯一的真人聊天动作，计一次发送。
+                    new ProfileStore().AddChatSent();
                     Object.Destroy(box.transform.parent.gameObject);
                 });
                 UiFactory.Place(b.GetComponent<RectTransform>(), -300 + (i % 2) * 300, 150 - (i / 2) * 100, 260, 80);

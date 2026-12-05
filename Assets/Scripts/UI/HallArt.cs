@@ -424,7 +424,11 @@ namespace ChuanYue.App
 
         private static Sprite Sprite(string name)
         {
-            return Resources.Load<Sprite>(Root + name);
+            // 走 ArtLocalized：大厅的模式卡插图是整幅图、可能带
+            // 标题字，英文模式优先同名 _en 图，缺图回退原图；
+            // 按钮底/图标不做 _en 就原样。Tex 的大理石地板与
+            // 天空是纯纹理、无字，不切。
+            return ArtLocalized.LoadSprite(Root + name);
         }
 
         private static Texture2D Tex(string name)

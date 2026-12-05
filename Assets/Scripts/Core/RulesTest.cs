@@ -423,12 +423,17 @@ namespace ChuanYue.App
 
         private static void TestBotPersonality()
         {
-            Check(BotPersonality.ForName("川妹子").pengBase == 0.95f, "川妹子激进碰牌率");
-            Check(BotPersonality.ForName("川妹子").thinkMax == 1.2f, "川妹子思考快");
-            Check(BotPersonality.ForName("老茶客").thinkMin == 1.0f, "老茶客思考慢");
-            Check(BotPersonality.ForName("老茶客").pengBase == 0.70f, "老茶客碰牌谨慎");
-            Check(BotPersonality.ForName("幺鸡哥").wobble > 0.1f, "幺鸡哥随机性大");
-            Check(BotPersonality.ForName("幺鸡哥").thinkMax == 2.2f, "幺鸡哥思考飘");
+            Check(BotPersonality.ForName("川妹子").pengBase == 0.60f, "川妹子新手碰牌犹豫");
+            Check(BotPersonality.ForName("川妹子").thinkMin == 1.1f, "川妹子思考慢");
+            Check(BotPersonality.ForName("川妹子").wobble == 0.20f, "川妹子失误多");
+            Check(BotPersonality.ForName("川妹子").emoteRate == 0.85f, "川妹子表情多");
+            Check(BotPersonality.ForName("老茶客").thinkMin == 1.5f, "老茶客思考慢");
+            Check(BotPersonality.ForName("老茶客").pengBase == 0.75f, "老茶客碰牌稳健");
+            Check(BotPersonality.ForName("老茶客").wobble == 0.03f, "老茶客失误少");
+            Check(BotPersonality.ForName("老茶客").emoteRate == 0.25f, "老茶客表情少");
+            Check(BotPersonality.ForName("幺鸡哥").wobble == 0.10f, "幺鸡哥失误中等");
+            Check(BotPersonality.ForName("幺鸡哥").thinkMax == 0.90f, "幺鸡哥出牌快");
+            Check(BotPersonality.ForName("幺鸡哥").risk == 1.45f, "幺鸡哥风险偏好高");
             var brain = new BotBrain(123, BotPersonality.Aggressive);
             brain.SetAggression(0.75f);
             Check(Math.Abs(brain.Aggression - 0.75f) < 0.001f, "攻击系数设置");
@@ -465,13 +470,13 @@ namespace ChuanYue.App
         /// risk 系数落地 + 按座位威胁规避：同牌面下 risk 低的老茶客防守更重、
         /// risk 高的川妹子更敢打；某家明显听牌时优先打其现物，无现物时打可见
         /// 张数多的牌。零抖动人格只隔离 risk 变量（数值与三人格预设相同），
-        /// 另有一条用真实幺鸡哥预设（带抖动）验现物收益足够大、结论不变。
+        /// 另有一条用真实川妹子预设（带抖动）验现物收益足够大、结论不变。
         /// </summary>
         private static void TestBotRiskAndThreat()
         {
-            var steadyCalm = new BotPersonality("测试稳健", 0.70f, 0.70f, 1.0f, 2.0f, 0f, 0.7f);
-            var aggressiveCalm = new BotPersonality("测试激进", 0.95f, 0.95f, 0.6f, 1.2f, 0f, 1.3f);
-            var neutralCalm = new BotPersonality("测试均衡", 0.85f, 0.90f, 0.6f, 2.2f, 0f, 1.0f);
+            var steadyCalm = new BotPersonality("测试稳健", 0.70f, 0.70f, 1.0f, 2.0f, 0f, 0.7f, 0f);
+            var aggressiveCalm = new BotPersonality("测试激进", 0.95f, 0.95f, 0.6f, 1.2f, 0f, 1.3f, 0f);
+            var neutralCalm = new BotPersonality("测试均衡", 0.85f, 0.90f, 0.6f, 2.2f, 0f, 1.0f, 0f);
             var empty = new List<int>();
 
             // —— risk 差异一：对手碰过的刻子（万5 一对在手、已被对手碰）——
@@ -515,7 +520,7 @@ namespace ChuanYue.App
             // 回归：旧签名（无快照）在同一局面仍打条5。
             Eq(new BotBrain(13, neutralCalm).ChooseDiscard(threatCounts, 2, threatHand, allD, empty), 13, "无快照旧签名行为不变打条5");
             // 真实预设（带抖动）：现物收益足够大，结论不变。
-            Eq(new BotBrain(13, BotPersonality.Casual).ChooseDiscard(threatCounts, 2, threatHand, allD, empty, snapThreat, 0), 8, "幺鸡哥预设同样优先现物万9");
+            Eq(new BotBrain(13, BotPersonality.Casual).ChooseDiscard(threatCounts, 2, threatHand, allD, empty, snapThreat, 0), 8, "川妹子预设同样优先现物万9");
 
             // —— 无现物可打时，优先打可见张数多的牌 ——
             // 威胁家现物是筒5/筒3，手里没有；条9 已被别家打出 1 张（可见 2 张），

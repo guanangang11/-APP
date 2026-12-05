@@ -58,6 +58,13 @@ namespace ChuanYue.App
                     }
                 });
             });
+            // 语言切换触发的大厅重载（Panels 语言按钮置位）：大厅已按新
+            // 语言全量重建，这里把设置页自动重开，同样是新语言。
+            if (Panels.ReopenSettingsOnHallStart)
+            {
+                Panels.ReopenSettingsOnHallStart = false;
+                OpenSettings();
+            }
         }
 
         void OnDestroy()
@@ -91,7 +98,7 @@ namespace ChuanYue.App
             // Currency icons next to the beans / diamonds labels.
             ImgIcon(canvas, "ImgCoin", HallArt.IconCoin, -800, 450, 44, 44);
             ImgIcon(canvas, "ImgDiamond", HallArt.IconDiamond, 585, 500, 44, 44);
-            var name = UiFactory.MakeText(canvas, "TxtName", _profile.PlayerName + "  Lv" + _profile.Level, 30, Color.white);
+            var name = UiFactory.MakeText(canvas, "TxtName", Localization.GetName(_profile.PlayerName) + "  Lv" + _profile.Level, 30, Color.white);
             UiFactory.Place(name.GetComponent<RectTransform>(), -900, 500, 260, 50);
             _beansText = UiFactory.MakeText(canvas, "TxtBeans", Localization.Get("豆 0"), 30, Palette.GoldBtn);
             UiFactory.Place(_beansText.GetComponent<RectTransform>(), -900, 450, 260, 50);

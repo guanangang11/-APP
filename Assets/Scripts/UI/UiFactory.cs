@@ -27,13 +27,46 @@ namespace ChuanYue.App
             return canvas;
         }
 
-        public static Text MakeText(GameObject parent, string name, string content, int size, Color color)
+        private static Font _enRegular;
+        private static Font _enBold;
+        private static bool _enTriedLoad;
+
+        /// <summary>English mode uses the bundled Inter subset (Resources/Fonts,
+        /// SIL OFL) so Latin glyphs and symbols such as ✓ ● → ★ render the same
+        /// on every device instead of depending on OS fallback fonts. The Bold
+        /// weight is a real font file, not synthesis. Any load failure falls
+        /// back to the builtin Arial, so text is never left fontless.</summary>
+        private static Font EnglishFont(bool bold)
+        {
+            if (!_enTriedLoad)
+            {
+                _enTriedLoad = true;
+                _enRegular = Resources.Load<Font>("Fonts/font_en_regular");
+                _enBold = Resources.Load<Font>("Fonts/font_en_bold");
+            }
+            Font f = bold ? _enBold : _enRegular;
+            if (f == null) f = _enRegular;
+            return f != null ? f : Resources.GetBuiltinResource<Font>("Arial.ttf");
+        }
+
+        public static Text MakeText(GameObject parent, string name, string content, int size, Color color, bool bold = false)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent.transform, false);
             var t = go.AddComponent<Text>();
             t.text = content;
-            t.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            if (Localization.IsEnglish)
+            {
+                // Real Bold weight file; fontStyle stays Normal so Unity does
+                // not synthesise a second bold pass on top of it.
+                t.font = EnglishFont(bold);
+            }
+            else
+            {
+                // Chinese mode unchanged: builtin Arial + OS CJK fallback.
+                t.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                if (bold) t.fontStyle = FontStyle.Bold;
+            }
             t.fontSize = size;
             t.color = color;
             t.alignment = TextAnchor.MiddleCenter;

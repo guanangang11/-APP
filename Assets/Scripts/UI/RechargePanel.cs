@@ -275,7 +275,7 @@ if (GameModeManager.IsOnline)
 SetStatus(Localization.Get("正在兑换…"));
 RechargeService.ExchangeOnline(p, _profile, (ok, msg) =>
 {
-SetStatus(Localization.Get(msg));
+SetStatus(LocalizedStatus(msg, "兑换失败，请稍后重试。"));
 _refresh?.Invoke();
 if (_box!= null) RebuildContent();
 });
@@ -329,10 +329,40 @@ SetStatus(Localization.Get("正在调起支付…"));
 // 避免用户在模拟支付 1.5 秒等待里关掉充值面板时确认框被一起销毁。
 RechargeService.Buy(p, _channel, _parent, _profile, (ok, granted, msg) =>
 {
-SetStatus(Localization.Get(msg));
+SetStatus(LocalizedStatus(msg, "支付出错，请稍后重试。"));
 _refresh?.Invoke();
 if (_box!= null) RebuildContent();
 });
+}
+
+/// <summary>状态文本净化：服务器 / 支付提供商回传的 msg 带动态内容
+/// （如真实支付的 [UP_*] 错误码 + 中文说明、服务器中文原文），往往不是
+/// 词条键，Localization.Get 查不到就原样返回，英文模式会把中文原文
+/// 直出上屏。这里先按词条查；英文模式下若结果与原文相同（没命中词条）
+/// 且原文含中文字符，则把原文记进日志、上屏改用兜底词条。
+/// 只在英文模式净化：中文模式下命中词条时 Get 也返回中文原文，
+/// 且已由本地拼好的成功文案（如“支付成功，已到账 … 豆”）同样查不到
+/// 整句词条，无条件净化会把它们误换成兜底文案；中文模式显示中文
+/// 原文本就是正确语言，不需要兜底。</summary>
+private static string LocalizedStatus(string msg, string fallbackKey)
+{
+if (string.IsNullOrEmpty(msg)) return Localization.Get(fallbackKey);
+string localized = Localization.Get(msg);
+if (Localization.IsEnglish && localized == msg && ContainsChinese(msg))
+{
+Debug.Log("[RechargePanel] 状态原文未命中词条，改用兜底文案，原文：" + msg);
+return Localization.Get(fallbackKey);
+}
+return localized;
+}
+
+/// <summary>是否含中文字符（CJK 统一表意文字基本区 U+4E00–U+9FFF）。</summary>
+private static bool ContainsChinese(string s)
+{
+if (string.IsNullOrEmpty(s)) return false;
+foreach (char c in s)
+if (c >= '\u4e00' && c <= '\u9fff') return true;
+return false;
 }
 
 private static void SetStatus(string msg)

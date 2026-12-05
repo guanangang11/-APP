@@ -4,8 +4,13 @@ using System.Collections.Generic;
 namespace ChuanYue.Mahjong
 {
     /// <summary>
-    /// Bot personality: base desire to Peng/Gang, think-time window, and how much
-    /// random wobble the bot shows. Three named presets, one per bot.
+    /// Bot personality: base desire to Peng/Gang, think-time window, how much
+    /// random wobble the bot shows, and how often it emotes. Three named
+    /// presets, one per bot. Values must stay identical to the server
+    /// (server/src/bot.js) — tuned 2026-12-06, see hidden_files/PERSONA_TUNE_98.md:
+    /// 川妹子 = novice (slow, error-prone, expressive), 老茶客 = steady
+    /// (slow and consistent, few mistakes, quiet), 幺鸡哥 = fast/aggressive
+    /// (quick discards, high risk, medium wobble).
     /// </summary>
     public class BotPersonality
     {
@@ -16,9 +21,10 @@ namespace ChuanYue.Mahjong
         public float thinkMax;
         public float wobble;        // random-discard wobble probability (base 0.08)
         public float risk;          // >1 = chases big hands / discards boldly, <1 = plays safe
+        public float emoteRate;     // probability that a discard triggers an emote line
 
         public BotPersonality(string name, float pengBase, float gangBase,
-            float thinkMin, float thinkMax, float wobble, float risk)
+            float thinkMin, float thinkMax, float wobble, float risk, float emoteRate)
         {
             this.name = name;
             this.pengBase = pengBase;
@@ -27,37 +33,38 @@ namespace ChuanYue.Mahjong
             this.thinkMax = thinkMax;
             this.wobble = wobble;
             this.risk = risk;
+            this.emoteRate = emoteRate;
         }
 
-        /// <summary>川妹子：激进。碰杠欲望高、爱做大牌、思考快。</summary>
+        /// <summary>幺鸡哥：快手激进。出牌最快、碰杠积极、敢冲大牌、失误中等。</summary>
         public static BotPersonality Aggressive
         {
-            get { return new BotPersonality("激进", 0.95f, 0.95f, 0.6f, 1.2f, 0.06f, 1.3f); }
+            get { return new BotPersonality("激进", 0.92f, 0.90f, 0.35f, 0.90f, 0.10f, 1.45f, 0.55f); }
         }
 
-        /// <summary>老茶客：稳健。碰杠谨慎、优先保听牌、思考慢。</summary>
+        /// <summary>老茶客：稳重。思考慢而稳定、失误最少、防守最重、表情最少。</summary>
         public static BotPersonality Steady
         {
-            get { return new BotPersonality("稳健", 0.70f, 0.70f, 1.0f, 2.0f, 0.04f, 0.7f); }
+            get { return new BotPersonality("稳健", 0.75f, 0.70f, 1.5f, 2.3f, 0.03f, 0.6f, 0.25f); }
         }
 
-        /// <summary>幺鸡哥：随意。随机性大、偶尔放炮、思考时间飘。</summary>
+        /// <summary>川妹子：新手。思考慢且飘、失误最多、碰杠犹豫、表情最多。</summary>
         public static BotPersonality Casual
         {
-            get { return new BotPersonality("随意", 0.80f, 0.80f, 0.8f, 2.2f, 0.14f, 1.0f); }
+            get { return new BotPersonality("新手", 0.60f, 0.55f, 1.1f, 2.7f, 0.20f, 0.8f, 0.85f); }
         }
 
         /// <summary>Neutral fallback (old default behaviour).</summary>
         public static BotPersonality Neutral
         {
-            get { return new BotPersonality("均衡", 0.85f, 0.90f, 0.6f, 2.2f, 0.08f, 1.0f); }
+            get { return new BotPersonality("均衡", 0.85f, 0.90f, 0.6f, 2.2f, 0.08f, 1.0f, 0.50f); }
         }
 
         public static BotPersonality ForName(string botName)
         {
-            if (botName == "川妹子") return Aggressive;
+            if (botName == "川妹子") return Casual;
             if (botName == "老茶客") return Steady;
-            if (botName == "幺鸡哥") return Casual;
+            if (botName == "幺鸡哥") return Aggressive;
             return Neutral;
         }
     }
@@ -126,7 +133,7 @@ namespace ChuanYue.Mahjong
         /// 防守：某张牌已被打出过 2 次以上时优先打它（安全牌），听牌后更保守
         /// （安全收益 −4）、未听牌更敢冲（安全收益 −2）；某张牌是别人碰过的刻子
         /// 时谨慎打出（惩罚 +5）。防守权重按人格 risk 缩放（系数 2 − risk）：
-        /// risk 低的老茶客防守更重，risk 高的川妹子防守更轻、打得更敢。
+        /// risk 低的老茶客防守更重，risk 高的幺鸡哥防守更轻、打得更敢。
         /// </summary>
         public int ChooseDiscard(int[] counts, int missingSuit, List<int> hand,
             List<int> allDiscards, List<int> oppPengTiles)
@@ -161,8 +168,8 @@ namespace ChuanYue.Mahjong
                     pengSet.Add(p);
                     pengCount[p] = pengCount.ContainsKey(p) ? pengCount[p] + 1 : 1;
                 }
-            // 防守缩放系数 2 − risk：老茶客 0.7 → 1.3（防守更重），
-            // 川妹子 1.3 → 0.7（防守更轻），幺鸡哥/均衡 1.0 → 1.0（与原权重一致）。
+            // 防守缩放系数 2 − risk：老茶客 0.6 → 1.4（防守更重），
+            // 幺鸡哥 1.45 → 0.55（防守更轻），川妹子 0.8 → 1.2，均衡 1.0 → 1.0。
             float defScale = 2.0f - _personality.risk;
             // 明显听牌的威胁家：收集其现物（该家自己打出过的牌）。
             var genbutsu = new HashSet<int>();
@@ -273,6 +280,9 @@ namespace ChuanYue.Mahjong
 
         public string PickEmote()
         {
+            // 表情频率按人格 emoteRate 门控：川妹子 0.85（多）、幺鸡哥 0.55、
+            // 老茶客 0.25（少）。未触发时返回 null，调用方不弹气泡。
+            if (_rng.NextDouble() >= _personality.emoteRate) return null;
             string[] e = { "快点呀~", "这牌有点意思", "哈哈，手气不错", "再想想", "打错了打错了", "好牌！" };
             return e[_rng.Next(e.Length)];
         }

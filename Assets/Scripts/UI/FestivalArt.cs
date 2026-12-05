@@ -358,7 +358,10 @@ namespace ChuanYue.App
 
         private static Sprite Sprite(string name)
         {
-            return Resources.Load<Sprite>(Root + name);
+            // 走 ArtLocalized：节日整幅背景可能带祝福文字，英文模式
+            // 优先同名 _en 图，缺图回退原图；春联/福字等装饰字不做
+            // _en 就原样保留。
+            return ArtLocalized.LoadSprite(Root + name);
         }
     }
 }

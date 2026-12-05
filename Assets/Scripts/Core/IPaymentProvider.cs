@@ -65,17 +65,17 @@ namespace ChuanYue.App
                 onResult(new PaymentResult { status = PaymentStatus.Success, orderId = orderId, transactionId = "SIM-" + orderId, message = "模拟支付成功" });
                 yield break;
             }
-            string first = RechargeCatalog.CanFirstDouble(product.id) ? "（首充双倍）" : "";
-            var box = Panels.OpenPanel(uiRoot, "确认支付");
-            var body = UiFactory.MakeText(box, "Body", "模拟支付" + first + "\n" + product.name + "  " + product.PriceText + "\n确认后立即到账（测试，不扣真实款项）。", 26, Palette.Ink);
+            string first = RechargeCatalog.CanFirstDouble(product.id) ? Localization.Get("（首充双倍）") : "";
+            var box = Panels.OpenPanel(uiRoot, Localization.Get("确认支付"));
+            var body = UiFactory.MakeText(box, "Body", Localization.Get("模拟支付") + first + "\n" + Localization.Get(product.name) + "  " + product.PriceText + "\n" + Localization.Get("确认后立即到账（测试，不扣真实款项）。"), 26, Palette.Ink);
             UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 260);
-            var ok = UiFactory.MakeButton(box, "BtnConfirmPay", "确认支付 " + product.PriceText, Palette.GoldBtn, () =>
+            var ok = UiFactory.MakeButton(box, "BtnConfirmPay", Localization.Get("确认支付 ") + product.PriceText, Palette.GoldBtn, () =>
             {
                 UnityEngine.Object.Destroy(box.transform.parent.gameObject);
                 onResult(new PaymentResult { status = PaymentStatus.Success, orderId = orderId, transactionId = "SIM-" + orderId, message = "模拟支付成功" });
             });
             UiFactory.Place(ok.GetComponent<RectTransform>(), -180, -220, 320, 80);
-            var cancel = UiFactory.MakeButton(box, "BtnCancelPay", "取消", Palette.BlueBtn, () =>
+            var cancel = UiFactory.MakeButton(box, "BtnCancelPay", Localization.Get("取消"), Palette.BlueBtn, () =>
             {
                 UnityEngine.Object.Destroy(box.transform.parent.gameObject);
                 onResult(new PaymentResult { status = PaymentStatus.Cancelled, orderId = orderId, message = "用户取消支付" });

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace ChuanYue.App
 {
     /// <summary>豆子数量显示与单位常量。
@@ -31,7 +33,7 @@ namespace ChuanYue.App
                 if (v >= 9999.995) return Trim(beans / (double)Yi) + "亿";
                 return Trim(v) + "万";
             }
-            return beans.ToString();
+            return beans.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>英文分支（Localization.CurrentLanguage == 1 时走这里）：
@@ -46,28 +48,28 @@ namespace ChuanYue.App
             if (beans >= Billion)
             {
                 double v = beans / (double)Billion;
-                return v.ToString("0.00") + "B";
+                return v.ToString("0.00", CultureInfo.InvariantCulture) + "B";
             }
             if (beans >= Million)
             {
                 double v = beans / (double)Million;
                 // 四舍五入后顶到 1000.00M 时进位为 B（如 999999999 → 1.00B）
-                if (v >= 999.995) return (beans / (double)Billion).ToString("0.00") + "B";
-                return v.ToString("0.00") + "M";
+                if (v >= 999.995) return (beans / (double)Billion).ToString("0.00", CultureInfo.InvariantCulture) + "B";
+                return v.ToString("0.00", CultureInfo.InvariantCulture) + "M";
             }
             if (beans >= Thousand)
             {
                 double v = beans / (double)Thousand;
                 // 同上：999999 → 1.00M，而不是 1000.00K
-                if (v >= 999.995) return (beans / (double)Million).ToString("0.00") + "M";
-                return v.ToString("0.00") + "K";
+                if (v >= 999.995) return (beans / (double)Million).ToString("0.00", CultureInfo.InvariantCulture) + "M";
+                return v.ToString("0.00", CultureInfo.InvariantCulture) + "K";
             }
-            return beans.ToString("N0");
+            return beans.ToString("N0", CultureInfo.InvariantCulture);
         }
 
         private static string Trim(double v)
         {
-            string s = v.ToString("0.00");
+            string s = v.ToString("0.00", CultureInfo.InvariantCulture);
             if (s.EndsWith(".00")) return s.Substring(0, s.Length - 3);
             if (s.EndsWith("0")) return s.Substring(0, s.Length - 1);
             return s;

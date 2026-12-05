@@ -163,6 +163,15 @@ namespace ChuanYue.App
         public SeatDto[] seats;
         public OptionsDto options;
         public string[] log;
+        public LogEntryDto[] logEntries;
+    }
+
+    [Serializable]
+    public class LogEntryDto
+    {
+        public string message;
+        public string code;
+        public string[] args;
     }
 
     [Serializable]
@@ -225,6 +234,8 @@ namespace ChuanYue.App
     {
         public string type;
         public string message;
+        public string code;
+        public string[] args;
     }
 
     [Serializable]

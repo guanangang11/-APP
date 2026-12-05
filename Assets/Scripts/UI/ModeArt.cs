@@ -554,12 +554,15 @@ namespace ChuanYue.App
 
         private static Sprite Sprite(string name)
         {
-            return Resources.Load<Sprite>(Root + name);
+            // 走 ArtLocalized：模式卡/图标/徽章画死了中文模式名，
+            // 英文模式优先同名 _en 图，缺图回退原图。
+            return ArtLocalized.LoadSprite(Root + name);
         }
 
         private static Texture2D Tex(string name)
         {
-            return Resources.Load<Texture2D>(Root + name);
+            // ModeBg 是整幅模式选择背景，同样走 ArtLocalized。
+            return ArtLocalized.LoadTexture(Root + name);
         }
     }
 }

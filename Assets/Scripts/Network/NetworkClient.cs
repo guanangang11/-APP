@@ -590,16 +590,16 @@ namespace ChuanYue.App
         {
             // 已鉴权且 socket 还通着才算在线：只看 IsAuthed 会漏掉“socket 已死、
             // 断线回调还没跑”的窗口，那时发 join 会直接丢消息。
-            if (IsAuthed && IsConnected) { cb(true, "已在线"); return; }
+            if (IsAuthed && IsConnected) { cb(true, Localization.Get("已在线")); return; }
             ApiClient.EnsureLogin((ok, auth) =>
             {
-                if (!ok) { cb(false, "登录服务器失败，请检查网络"); return; }
+                if (!ok) { cb(false, Localization.Get("登录服务器失败，请检查网络")); return; }
                 if (auth != null && auth.user != null) LastProfile = auth.user;
                 _wantConnection = true;
                 ConnectInternal((connected) =>
                 {
-                    if (!connected) cb(false, "连接服务器失败");
-                    else cb(true, "已在线");
+                    if (!connected) cb(false, Localization.Get("连接服务器失败"));
+                    else cb(true, Localization.Get("已在线"));
                 });
             });
         }
@@ -781,7 +781,9 @@ namespace ChuanYue.App
             if (_reconnectAttempts >= MaxReconnectAttempts)
             {
                 _reconnectAttempts = 0;
-                try { OnError?.Invoke("服务器连接失败，已切换本地模式"); } catch { }
+                // 重连耗尽：停掉后续自动重连轮次，交给上层（牌桌）弹提示并真回落本地。
+                _wantConnection = false;
+                try { OnError?.Invoke(Localization.Get("服务器连接失败，已切换本地模式")); } catch { }
                 return;
             }
             _reconnectScheduled = true;

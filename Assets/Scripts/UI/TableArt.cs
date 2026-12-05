@@ -50,7 +50,8 @@ namespace ChuanYue.App
         public static Sprite CoinGold     { get { return Sprite("coin_gold"); } }
         public static Sprite CoinStack    { get { return Sprite("coin_stack"); } }
         public static Sprite Bean         { get { return Sprite("bean"); } }
-        public static Sprite ScoreChip    { get { return Sprite("score_chip"); } }
+        // 注：原 ScoreChip（score_chip 筹码图入口）已于 2026-12-06 移除：
+        // 原版牌桌无筹码，该入口从未被调用。
 
         // Avatar frames (one per seat colour).
         public static Sprite FrameGold  { get { return Sprite("frame_gold"); } }
@@ -87,7 +88,9 @@ namespace ChuanYue.App
 
         private static Sprite Sprite(string name)
         {
-            return Resources.Load<Sprite>(Root + name);
+            // 走 ArtLocalized：行动按钮（胡/过/碰/杠/吃/听）和座位
+            // 牌画死了汉字，英文模式优先同名 _en 图，缺图回退原图。
+            return ArtLocalized.LoadSprite(Root + name);
         }
 
         private static Texture2D Tex(string name)

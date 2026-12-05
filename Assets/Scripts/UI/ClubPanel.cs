@@ -99,7 +99,7 @@ float rowY = y;
 AddEmblem(box, ClubArt.Emblem(idx), -505, rowY, 64);
 bool joinedThis = Store.HasClub && Store.MyClub.id == club.id;
 string info = Localization.Get(club.name) + " Lv" + club.level +
-Localization.Get(" · 会长 ") + Localization.Get(club.ownerName) +
+Localization.Get(" · 会长 ") + Localization.GetName(club.ownerName) +
 Localization.Get(" · 成员 ") + club.members.Count + "/" + ClubStore.MaxMembers;
 MakeLabel(box, "TxtClub_" + idx, info, 27, -80, rowY, 720, 44);
 var view = UiFactory.MakeButton(box, "BtnView_" + idx, Localization.Get("查看"), Palette.BlueBtn, () => {
@@ -144,7 +144,7 @@ Rebuild(box =>
 ApplyClubBg(box, BgIndexFor(club));
 AddEmblem(box, ClubArt.Emblem(EmblemIndexFor(club)), -490, 195, 110);
 MakeLabel(box, "TxtClubName", Localization.Get(club.name) + " Lv" + club.level, 34, -120, 218, 640, 48);
-string info = Localization.Get("会长 ") + Localization.Get(club.ownerName) +
+string info = Localization.Get("会长 ") + Localization.GetName(club.ownerName) +
 Localization.Get(" · 成员 ") + club.members.Count + "/" + ClubStore.MaxMembers;
 if (isMine && Store.Self!= null)
 info += Localization.Get(" · 我的贡献 ") + Store.Self.contribution;
@@ -171,7 +171,7 @@ int shown = 0;
 foreach (var m in club.members)
 {
 if (shown >= 8) break;
-lines += "" + Localization.Get(m.name) +
+lines += "" + Localization.GetName(m.name) +
 Localization.Get(" · 贡献 ") + m.contribution +
 (m.isSelf? Localization.Get("（我）"): "") + "\n";
 shown++;
@@ -255,7 +255,7 @@ SfxManager.PlayError();
 private static void CreateFrom(InputField input)
 {
 string name = input!= null? input.text.Trim(): "";
-if (name.Length == 0) name = PlayerName() + Localization.Get("的俱乐部");
+if (name.Length == 0) name = Localization.GetName(PlayerName()) + Localization.Get("的俱乐部");
 if (Store.CreateClub(name, PlayerName()))
 {
 SfxManager.PlaySuccess();

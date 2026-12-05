@@ -137,7 +137,9 @@ namespace ChuanYue.App
 
         private static Sprite Sprite(string name)
         {
-            return Resources.Load<Sprite>(Root + name);
+            // 走 ArtLocalized：每张表情底部画死了中文台词横幅，
+            // 英文模式优先同名 _en 图，缺图回退原图。
+            return ArtLocalized.LoadSprite(Root + name);
         }
     }
 }

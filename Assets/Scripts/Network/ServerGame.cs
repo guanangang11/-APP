@@ -197,6 +197,8 @@ namespace ChuanYue.App
                             InRoom = true;
                             // 无论新房还是 resumed 恢复房，下一份 state 都是完整快照。
                             _resyncPending = true;
+                            // 成就统计：记一个活跃日（同一天只记一次，与本地 NewGame 同口径）。
+                            new ProfileStore().RecordActiveDay();
                         }
                     }
                     catch { }
@@ -228,7 +230,7 @@ namespace ChuanYue.App
                     try
                     {
                         var l = JsonUtility.FromJson<LogDto>(json);
-                        if (l != null && !string.IsNullOrEmpty(l.message)) OnLog?.Invoke(l.message);
+                        if (l != null && !string.IsNullOrEmpty(l.message)) OnLog?.Invoke(FormatLog(l.message, l.code, l.args));
                     }
                     catch { }
                     break;
@@ -268,6 +270,65 @@ namespace ChuanYue.App
             OnError?.Invoke(ServerErrorText(err));
         }
 
+        // L7 消息代码制：code → 中文模板（与服务器 game.js 的中文模板逐字一致，
+        // 占位符 {0}{1}… 对应 args 顺序）。模板本身走 Localization.Get 取译文，
+        // args 里的人名/牌名/番型名逐个查表翻译；豆子金额类日志的 args 是
+        // 原始数字，走 BeansFormat 按当前语言格式化（万/亿 ↔ K/M/B）。
+        private static readonly Dictionary<string, string> LogTemplates = new Dictionary<string, string>
+        {
+            { "log_fenkong_strong_hand", "分控：前期强手牌已发放" },
+            { "log_game_start", "开局：血战到底，底分 {0}" },
+            { "log_set_missing", "你定缺：{0}" },
+            { "log_timeout_auto_discard", "你超时未操作，系统自动出牌" },
+            { "log_rob_gang_hu", "{0} 抢杠胡！" },
+            { "log_discard", "{0} 打出 {1}" },
+            { "log_peng", "{0} 碰 {1}" },
+            { "log_rob_gang_chance", "有人弯杠 {0}，你可以抢杠胡！" },
+            { "log_gang", "{0} 杠 {1}（刮风下雨 +{2} 番）" },
+            { "log_hu", "{0} {1}{2} 番（{3}）" },
+            { "log_huazhu", "{0} 花猪 {1} 番" },
+            { "log_chajiao", "{0} 查叫 {1} 番" },
+            { "log_bankrupt_relief", "破产保护触发：补助 {0} 豆" },
+            { "log_game_end", "对局结束，本局收益 {0} 豆" },
+        };
+
+        private static string FormatLog(string message, string code, string[] args)
+        {
+            string template;
+            if (string.IsNullOrEmpty(code) || !LogTemplates.TryGetValue(code, out template))
+                return Localization.Get(message);
+            try
+            {
+                var fmtArgs = new object[args != null ? args.Length : 0];
+                bool beansArg = code == "log_bankrupt_relief" || code == "log_game_end";
+                for (int i = 0; i < fmtArgs.Length; i++)
+                {
+                    string a = args[i] ?? "";
+                    long beans;
+                    if (beansArg && i == 0 && long.TryParse(a, out beans))
+                        fmtArgs[i] = BeansFormat.Format(beans);
+                    else
+                        fmtArgs[i] = TranslateLogArg(a);
+                }
+                return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    Localization.Get(template), fmtArgs);
+            }
+            catch { return Localization.Get(message); }
+        }
+
+        // 番型列表 arg 以「、」拼接：拆开逐个翻译再用本地化分隔符拼回；
+        // 其余 arg 走 GetName（人名本体/机器人名查表，默认昵称带数字后缀也能译）。
+        private static string TranslateLogArg(string a)
+        {
+            if (a != null && a.IndexOf('、') >= 0)
+            {
+                var parts = a.Split('、');
+                for (int i = 0; i < parts.Length; i++) parts[i] = Localization.GetName(parts[i]);
+                return string.Join(Localization.Get("、"), parts);
+            }
+            return Localization.GetName(a);
+        }
+
         private void ApplyState(GameStateDto s)
         {
             // 完整快照重建判定：刚 joined 待同步、本实例还没状态、或房间号变了
@@ -282,10 +343,15 @@ namespace ChuanYue.App
             // 胡牌数增加时 TableUI 播胡牌特效（用 OnStateChanged 触发方判断）。
             _huCountIncreased = !rebuild && prevHu >= 0 && s.huCount > prevHu;
             _resyncPending = false;
-            if (s.log != null && s.log.Length > 0)
+            if (s.logEntries != null && s.logEntries.Length > 0)
+            {
+                var le = s.logEntries[s.logEntries.Length - 1];
+                if (le != null && !string.IsNullOrEmpty(le.message)) OnLog?.Invoke(FormatLog(le.message, le.code, le.args));
+            }
+            else if (s.log != null && s.log.Length > 0)
             {
                 string last = s.log[s.log.Length - 1];
-                if (!string.IsNullOrEmpty(last)) OnLog?.Invoke(last);
+                if (!string.IsNullOrEmpty(last)) OnLog?.Invoke(Localization.Get(last));
             }
             OnStateChanged?.Invoke();
         }
@@ -348,6 +414,32 @@ namespace ChuanYue.App
                 if (gangs > 0) store.AddGang(gangs);
                 // 一局一次；RecordGameWin 对净输/零无副作用。
                 store.RecordGameWin(s.myNetBeans);
+                // 成就补全统计（ACH_FULL_98）：联网只有结算快照、没有局内过程，
+                // hasProcessData=false——能从终局判的（胜场/番型字符串类牌型/
+                // 绝地反击/节流/按天聚合）照常落账，过程类（断幺/门清/海底捞/
+                // 天听/逆风/完美/妙手）不落账，口径见 ACH_FULL_98.md。
+                bool serverFirst = true;
+                int serverOthersHu = 0;
+                for (int i = 1; i < s.seats.Length && i < GameManager.MaxPlayers; i++)
+                {
+                    if (s.seats[i] == null) continue;
+                    if (s.seats[i].beansDelta > me.beansDelta) serverFirst = false;
+                    if (s.seats[i].isHu) serverOthersHu++;
+                }
+                store.RecordGameSummary(new GameStatSummary
+                {
+                    humanHu = me.isHu,
+                    humanFan = me.huFan,
+                    fanTypes = me.fanTypes != null ? new List<string>(me.fanTypes) : null,
+                    isGangFlower = me.isGangFlower,
+                    isQiangGang = me.isQiangGang,
+                    zimoThisGame = (me.isHu && !me.isQiangGang && me.fanTypes != null
+                        && Array.IndexOf(me.fanTypes, "自摸") >= 0) ? 1 : 0,
+                    humanNetBeans = s.myNetBeans,
+                    humanFirst = serverFirst,
+                    othersHuCount = serverOthersHu,
+                    hasProcessData = false,
+                });
             }
             // 结算面板显示的“本局收益”以服务端 myNetBeans 为准（与 seats[0] 一致）。
             OnSettlement?.Invoke(r);

@@ -496,7 +496,10 @@ namespace ChuanYue.App
 
         private static Sprite Sprite(string name)
         {
-            return Resources.Load<Sprite>(Root + name);
+            // 走 ArtLocalized：整幅背景/全景/桌布，个别带招牌字，
+            // 英文模式优先同名 _en 图，缺图回退原图；纯纹样背景
+            // 不做 _en 就原样。
+            return ArtLocalized.LoadSprite(Root + name);
         }
     }
 }

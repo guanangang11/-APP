@@ -24,7 +24,8 @@ namespace ChuanYue.App
     }
 
     /// <summary>判定指标来源。
-    /// 前四项是 ProfileStore 现有统计，能真实判定；
+    /// 除 Virtual 外都是 ProfileStore 现有统计，能真实判定（累计统计为
+    /// STATS_158 补的 cy_stat_* 键，经 ProfileStore 的 Total* 属性读取）；
     /// Virtual 表示该指标目前没有任何现成统计在记，Evaluate() 一律跳过、
     /// 绝不解锁，等后续补上对应统计后再把指标切到真实来源（见文末说明）。</summary>
     public enum AchievementMetric
@@ -33,6 +34,37 @@ namespace ChuanYue.App
         CurrentWinStreak, // 当前连胜：PlayerPrefs[ProfileStore.FenKongWinsKey]（存的是 FenKong.ConsecutiveWins，不是累计胜场）
         CurrentBeans,     // 当前持有豆子：ProfileStore.Beans
         AccountLevel,     // 账号等级：ProfileStore.Level
+        TotalHu,          // 累计胡牌：ProfileStore.TotalHu（cy_stat_hu）
+        TotalGang,        // 累计杠牌：ProfileStore.TotalGang（cy_stat_gang）
+        TotalZimo,        // 累计自摸：ProfileStore.TotalZimo（cy_stat_zimo）
+        TotalBeansEarned, // 累计赢豆：ProfileStore.TotalBeansEarned（cy_stat_beans_earned，long）
+        TotalCheckinDays, // 累计签到天数：ProfileStore.TotalCheckinDays（cy_stat_checkin_days）
+        TotalAdsWatched,  // 累计看广告：ProfileStore.TotalAdsWatched（cy_stat_ads）
+        TotalShares,      // 累计分享：ProfileStore.TotalShares（cy_stat_shares）
+        TotalRechargeCents, // 累计充值（美分）：ProfileStore.TotalRechargeCents（cy_stat_recharge_cents，long）
+        VeteranComposite, // 复合：注册满 365 天（ProfileStore.AccountAgeDays）且累计对局 >= 1000（FenKongGamesKey），满足返回 1 否则 0
+        // —— ACH_FULL_98 补全的指标（数据源见 ProfileStore 的 RecordGameSummary / RecordActiveDay）——
+        TotalWins,        // 累计胜场（结算豆子变化第一名）：ProfileStore.TotalWins（cy_stat_wins）
+        HuQixiaodui,      // 七小对胡牌次数：ProfileStore.HuQixiaodui
+        HuQingyise,       // 清一色胡牌次数（含清七对）：ProfileStore.HuQingyise
+        HuDuanyao,        // 断幺九胡牌次数（本地对局）：ProfileStore.HuDuanyao
+        HuMenqing,        // 门清胡牌次数（本地对局）：ProfileStore.HuMenqing
+        HuPengpeng,       // 碰碰胡胡牌次数：ProfileStore.HuPengpeng
+        HuQianggang,      // 抢杠胡次数：ProfileStore.HuQianggang
+        HuGangshang,      // 杠上开花次数：ProfileStore.HuGangshang
+        HuHaidilao,       // 海底捞次数（本地对局）：ProfileStore.HuHaidilao
+        ComebackWins,     // 逆风翻盘局数：ProfileStore.ComebackWins
+        PerfectGames,     // 完美一局数：ProfileStore.PerfectGames
+        MiaoshouWins,     // 妙手回春局数：ProfileStore.MiaoshouWins
+        Comeback2Wins,    // 绝地反击局数：ProfileStore.Comeback2Wins
+        GamesWith2PlusZimo, // 单局自摸 ≥2 次的局数：ProfileStore.GamesWith2PlusZimo（血战到底一局至多胡一次，阈值结构性不可达，见 ACH_FULL_98.md）
+        TianxuanWins,     // 天听/地听胡牌次数：ProfileStore.TianxuanWins
+        TotalLoginDays,   // 累计活跃天数（按天去重）：ProfileStore.TotalLoginDays
+        LoginPlayStreak,  // 当前连续登录+对局天数：ProfileStore.LoginPlayStreak
+        JieliuStreak,     // 当前连续小输局数：ProfileStore.JieliuStreak
+        BestDayNetBeans,  // 历史单日最大净赢豆（long）：ProfileStore.BestDayNetBeans
+        TotalChatSent,    // 累计快捷语发送：ProfileStore.TotalChatSent
+        NewbieComposite,  // 复合：教程完成（cy_tutorial_done）且累计对局 >= 10，满足返回 1 否则 0
         Virtual           // 暂无现成统计，不参与判定
     }
 
@@ -59,19 +91,19 @@ namespace ChuanYue.App
     /// <summary>成就系统核心：成就表 + 解锁跟踪（不含 UI）。
     /// 共 60 条定义：第一组 30 条与 hidden_files/MEDAL_ART.md 的 30 枚勋章逐一对应，
     /// 第二组 30 条与 hidden_files/MEDAL_ART2.md 的 30 枚 medal2_ 勋章逐一对应，
-    /// 阈值用勋章文档的建议值。第二组里只有 yaochan_gold（当前豆子）和
-    /// fanpu_diamond（累计对局）能用现有统计真实判定，其余 28 条同样标 virtual；
-    /// 两组合计可判定 6 条，其余 54 条等累计统计补齐后再切真实来源（见 ACH_DEF2_158.md）。
+    /// 阈值用勋章文档的建议值。
+    /// 可判定数：STATS_158 后 6 条 → ACH_EVAL_68 补到 19 条 → ACH_FULL_98（本轮）
+    /// 再补 21 条 = 40/60 接到真实指标。其中 lucky_bronze 的数据源已接通但
+    /// 血战到底一局至多胡一次、单局自摸 ≥2 的阈值结构性不可达，实际能解锁 39 条。
+    /// 其余 20 条仍标 virtual（好友/表情/送礼/俱乐部/师徒/点赞无系统，VIP/赛季/
+    /// 全服排行无系统，混一色在本玩法无字牌、牌型不存在），Evaluate() 跳过不判，
+    /// 逐条清单见 hidden_files/ACH_FULL_98.md。
     /// 解锁状态存 PlayerPrefs：cy_ach_&lt;id&gt; == 1 表示已解锁，解锁后不回退。
-    /// 只依赖 ProfileStore 已有 API 与它公开的统计键常量，不引入新统计：
-    /// - 累计对局读 ProfileStore.FenKongGamesKey（SaveFenKong 写入的 GamesPlayed）；
-    /// - 当前连胜读 ProfileStore.FenKongWinsKey（SaveFenKong 写入的 ConsecutiveWins）；
-    ///   注意这个键存的不是累计胜场，所以「胜场」成就不能用它判定，已标 virtual；
-    /// - 豆子/等级直接读 ProfileStore.Beans / ProfileStore.Level。
-    /// 其余指标（胡牌/杠牌/自摸/特殊牌型次数、累计胜场、累计赢豆、签到、广告累计、
-    /// 分享、好友、聊天、表情、送礼、俱乐部、师徒、VIP 等级、赛季段位、排行名次、
-    /// 注册天数、累计充值、单局事件类）目前都没有现成统计，全部标 virtual，
-    /// Evaluate() 跳过不判，清单见 hidden_files/ACHIEVEMENTS_CORE.md。</summary>
+    /// 数据来源：累计对局/连胜读 FenKong 持久化键；胡/杠/自摸/赢豆/签到/广告/
+    /// 分享/充值读 STATS_158 的 Total* 属性；胜场/牌型分项/单局事件/按天聚合
+    /// 读 ACH_FULL_98 新增统计（ProfileStore.RecordGameSummary 在本地 EndGame 与
+    /// 联网 ApplySettlement 落账，过程类指标只有本地对局有数据）；活跃天数读
+    /// RecordActiveDay 的按天去重计数；教程完成读 cy_tutorial_done（Tutorial 写）。</summary>
     public static class Achievements
     {
         /// <summary>解锁状态键前缀：cy_ach_&lt;id&gt;。</summary>
@@ -85,206 +117,208 @@ namespace ChuanYue.App
                 metric = AchievementMetric.GamesPlayed, metricKey = ProfileStore.FenKongGamesKey, threshold = 100L },
             new AchievementDef { id = "hu_bronze", name = "胡牌", desc = "累计胡牌 50 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_hu", threshold = 50L },
+                metric = AchievementMetric.TotalHu, metricKey = ProfileStore.StatTotalHuKey, threshold = 50L },
             new AchievementDef { id = "wins_silver", name = "胜场", desc = "累计胜场（第一名）100 场",
                 category = AchievementCategory.Match, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_wins", threshold = 100L },
+                metric = AchievementMetric.TotalWins, metricKey = ProfileStore.StatTotalWinsKey, threshold = 100L },
             new AchievementDef { id = "gang_silver", name = "杠牌", desc = "累计杠牌 100 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_gang", threshold = 100L },
+                metric = AchievementMetric.TotalGang, metricKey = ProfileStore.StatTotalGangKey, threshold = 100L },
             new AchievementDef { id = "streak_gold", name = "连胜", desc = "达成 5 连胜",
                 category = AchievementCategory.Match, tier = AchievementTier.Gold,
                 metric = AchievementMetric.CurrentWinStreak, metricKey = ProfileStore.FenKongWinsKey, threshold = 5L },
             new AchievementDef { id = "zimo_gold", name = "自摸", desc = "累计自摸 30 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_zimo", threshold = 30L },
+                metric = AchievementMetric.TotalZimo, metricKey = ProfileStore.StatTotalZimoKey, threshold = 30L },
             new AchievementDef { id = "qixiaodui_diamond", name = "七小对", desc = "累计七小对胡牌 10 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_qixiaodui", threshold = 10L },
+                metric = AchievementMetric.HuQixiaodui, metricKey = ProfileStore.StatHuQixiaoduiKey, threshold = 10L },
             new AchievementDef { id = "qingyise_diamond", name = "清一色", desc = "累计清一色胡牌 10 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_qingyise", threshold = 10L },
+                metric = AchievementMetric.HuQingyise, metricKey = ProfileStore.StatHuQingyiseKey, threshold = 10L },
 
             // ---------- 财富类（6） ----------
             new AchievementDef { id = "beans_bronze", name = "豆子", desc = "累计赢得欢乐豆 1 亿",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_beans_earned", threshold = 100000000L },
+                metric = AchievementMetric.TotalBeansEarned, metricKey = ProfileStore.StatTotalBeansEarnedKey, threshold = 100000000L },
             new AchievementDef { id = "checkin_bronze", name = "签到达人", desc = "累计签到 30 天",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_checkin_days", threshold = 30L },
+                metric = AchievementMetric.TotalCheckinDays, metricKey = ProfileStore.StatTotalCheckinKey, threshold = 30L },
             new AchievementDef { id = "ad_silver", name = "广告达人", desc = "累计观看激励广告 50 次",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_ads_watched", threshold = 50L },
+                metric = AchievementMetric.TotalAdsWatched, metricKey = ProfileStore.StatTotalAdsKey, threshold = 50L },
             new AchievementDef { id = "share_silver", name = "分享达人", desc = "累计分享 20 次",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_shares", threshold = 20L },
+                metric = AchievementMetric.TotalShares, metricKey = ProfileStore.StatTotalSharesKey, threshold = 20L },
             new AchievementDef { id = "rich_gold", name = "富翁", desc = "持有欢乐豆达到 10 亿",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Gold,
                 metric = AchievementMetric.CurrentBeans, metricKey = ProfileStore.BeansKey, threshold = 1000000000L },
             new AchievementDef { id = "recharge_gold", name = "充值", desc = "累计充值满 $9.99",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_recharge_cents", threshold = 999L },
+                metric = AchievementMetric.TotalRechargeCents, metricKey = ProfileStore.StatTotalRechargeCentsKey, threshold = 999L },
 
             // ---------- 社交类（6） ----------
             new AchievementDef { id = "friends_bronze", name = "好友", desc = "好友数量达到 10 人",
                 category = AchievementCategory.Social, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_friend_count", threshold = 10L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatFriendCountKey, threshold = 10L },
             new AchievementDef { id = "chat_bronze", name = "话痨", desc = "累计发送聊天/快捷语 500 条",
                 category = AchievementCategory.Social, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_chat_sent", threshold = 500L },
+                metric = AchievementMetric.TotalChatSent, metricKey = ProfileStore.StatTotalChatKey, threshold = 500L },
             new AchievementDef { id = "emote_silver", name = "表情包", desc = "累计发送表情 200 次",
                 category = AchievementCategory.Social, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_emotes_sent", threshold = 200L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatTotalEmotesKey, threshold = 200L },
             new AchievementDef { id = "gift_silver", name = "送礼", desc = "累计赠送礼物 50 次",
                 category = AchievementCategory.Social, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_gifts_sent", threshold = 50L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatTotalGiftsKey, threshold = 50L },
             new AchievementDef { id = "club_gold", name = "俱乐部", desc = "加入俱乐部并累计活跃 30 天",
                 category = AchievementCategory.Social, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_club_active_days", threshold = 30L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatClubActiveDaysKey, threshold = 30L },
             new AchievementDef { id = "master_diamond", name = "师父", desc = "累计带 10 名徒弟各完成 10 局",
                 category = AchievementCategory.Social, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_apprentices_graduated", threshold = 10L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatApprenticesKey, threshold = 10L },
 
             // ---------- 等级类（6） ----------
             new AchievementDef { id = "newbie_bronze", name = "新秀毕业", desc = "完成新手引导并打满 10 局",
                 category = AchievementCategory.Rank, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_tutorial_done_and_games_10", threshold = 1L },
+                metric = AchievementMetric.NewbieComposite, metricKey = ProfileStore.TutorialDoneKey + "+" + ProfileStore.FenKongGamesKey, threshold = 1L },
             new AchievementDef { id = "level_silver", name = "等级", desc = "账号等级达到 20 级",
                 category = AchievementCategory.Rank, tier = AchievementTier.Silver,
                 metric = AchievementMetric.AccountLevel, metricKey = ProfileStore.LevelKey, threshold = 20L },
             new AchievementDef { id = "vip_gold", name = "VIP", desc = "达到 VIP 5",
                 category = AchievementCategory.Rank, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_vip_level", threshold = 5L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatVipLevelKey, threshold = 5L },
             new AchievementDef { id = "season_gold", name = "赛季", desc = "任意赛季段位达到黄金",
                 category = AchievementCategory.Rank, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_season_rank_gold", threshold = 1L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatSeasonRankTierKey, threshold = 1L },
             new AchievementDef { id = "rank_diamond", name = "排行", desc = "排行榜进入全服前 100 名",
                 category = AchievementCategory.Rank, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_best_ranking", threshold = 1L },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatBestRankingKey, threshold = 1L },
             new AchievementDef { id = "veteran_diamond", name = "老玩家", desc = "注册满 365 天且累计对局 1000 局",
                 category = AchievementCategory.Rank, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_account_age_days_and_games_1000", threshold = 1L },
+                metric = AchievementMetric.VeteranComposite, metricKey = ProfileStore.RegisterDateKey + "+" + ProfileStore.FenKongGamesKey, threshold = 1L },
 
             // ---------- 特殊（4） ----------
             new AchievementDef { id = "first_hu_bronze", name = "首胡", desc = "第一次胡牌",
                 category = AchievementCategory.Special, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_hu", threshold = 1L },
+                metric = AchievementMetric.TotalHu, metricKey = ProfileStore.StatTotalHuKey, threshold = 1L },
             new AchievementDef { id = "first_gang_silver", name = "首杠", desc = "第一次杠牌",
                 category = AchievementCategory.Special, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_gang", threshold = 1L },
+                metric = AchievementMetric.TotalGang, metricKey = ProfileStore.StatTotalGangKey, threshold = 1L },
             new AchievementDef { id = "comeback_gold", name = "逆风翻盘", desc = "单局一度净负、最终以第一名胡牌结束",
                 category = AchievementCategory.Special, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_comeback_wins", threshold = 1L },
+                metric = AchievementMetric.ComebackWins, metricKey = ProfileStore.StatComebackWinsKey, threshold = 1L },
             new AchievementDef { id = "perfect_diamond", name = "完美一局", desc = "单局打出封顶 8 番且第一名、全程未点炮",
                 category = AchievementCategory.Special, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_perfect_games", threshold = 1L },
+                metric = AchievementMetric.PerfectGames, metricKey = ProfileStore.StatPerfectGamesKey, threshold = 1L },
 
             // ================= 第二组（30 条，对应 MEDAL_ART2.md 的 medal2_ 勋章） =================
-            // 判定口径与第一组一致：能用现有统计（对局数/当前连胜/当前豆子/账号等级）判的用真实指标，
-            // 其余一律 Virtual，metricKey 写将来要补的累计统计键名（命名沿用 ACHIEVEMENTS_CORE.md 的
-            // virtual_* 口径；STATS_158.md 当时尚未产出，键名依赖见 hidden_files/ACH_DEF2_158.md）。
-            // 段位阶梯统一用一个数值键 virtual_season_rank_tier：0 未定级 / 1 青铜 / 2 白银 /
-            // 3 黄金 / 4 铂金 / 5 钻石 / 6 大师 / 7 宗师 / 8 王者。
+            // 判定口径与第一组一致：能用真实统计判的用真实指标，其余一律 Virtual。
+            // ACH_EVAL_68：kaiyuan_bronze（累计充值）与 dianshi_diamond（累计赢豆）切到真实指标。
+            // ACH_FULL_98：牌型分项（断幺/门清/碰碰胡/抢杠/杠上开花/海底捞）、单局事件
+            // （妙手回春/绝地反击/天选之人/幸运儿）、时间聚合（节流/和气生财/日进斗金/
+            // 常青树）全部切到真实指标；社交类与赛季类继续 Virtual（无对应系统）。
+            // 段位阶梯统一用一个数值键 ProfileStore.StatSeasonRankTierKey（待赛季系统写入）：
+            // 0 未定级 / 1 青铜 / 2 白银 / 3 黄金 / 4 铂金 / 5 钻石 / 6 大师 / 7 宗师 / 8 王者。
 
             // ---------- 第二组·对局类（8） ----------
             new AchievementDef { id = "duanyao_bronze", name = "断幺", desc = "以断幺九胡牌 5 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_duanyao_hu", threshold = 5L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.HuDuanyao, metricKey = ProfileStore.StatHuDuanyaoKey, threshold = 5L, medalPrefix = "medal2_" },
             new AchievementDef { id = "menqing_silver", name = "门清", desc = "门清胡牌 10 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_menqing_hu", threshold = 10L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.HuMenqing, metricKey = ProfileStore.StatHuMenqingKey, threshold = 10L, medalPrefix = "medal2_" },
             new AchievementDef { id = "pengpeng_silver", name = "碰碰胡", desc = "碰碰胡胡牌 10 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_pengpeng_hu", threshold = 10L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.HuPengpeng, metricKey = ProfileStore.StatHuPengpengKey, threshold = 10L, medalPrefix = "medal2_" },
             new AchievementDef { id = "qianggang_silver", name = "抢杠", desc = "抢杠胡牌 3 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_qianggang_hu", threshold = 3L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.HuQianggang, metricKey = ProfileStore.StatHuQianggangKey, threshold = 3L, medalPrefix = "medal2_" },
             new AchievementDef { id = "hunyise_gold", name = "混一色", desc = "混一色胡牌 5 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Gold,
                 metric = AchievementMetric.Virtual, metricKey = "virtual_total_hunyise_hu", threshold = 5L, medalPrefix = "medal2_" },
             new AchievementDef { id = "gangshang_gold", name = "杠上开花", desc = "杠上开花胡牌 3 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_gangshang_hu", threshold = 3L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.HuGangshang, metricKey = ProfileStore.StatHuGangshangKey, threshold = 3L, medalPrefix = "medal2_" },
             new AchievementDef { id = "haidilao_gold", name = "海底捞", desc = "海底捞月胡牌 2 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_haidilao_hu", threshold = 2L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.HuHaidilao, metricKey = ProfileStore.StatHuHaidilaoKey, threshold = 2L, medalPrefix = "medal2_" },
             new AchievementDef { id = "miaoshou_diamond", name = "妙手回春", desc = "单局一度落后第 2 名 3000 万豆以上、最终以第一名获胜 1 次",
                 category = AchievementCategory.Match, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_miaoshou_wins", threshold = 1L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.MiaoshouWins, metricKey = ProfileStore.StatMiaoshouWinsKey, threshold = 1L, medalPrefix = "medal2_" },
 
             // ---------- 第二组·财富类（6） ----------
             new AchievementDef { id = "kaiyuan_bronze", name = "开源", desc = "首次完成任意一笔充值",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_recharge_cents", threshold = 1L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.TotalRechargeCents, metricKey = ProfileStore.StatTotalRechargeCentsKey, threshold = 1L, medalPrefix = "medal2_" },
             new AchievementDef { id = "jieliu_bronze", name = "节流", desc = "连续 10 局单局输豆不超过底分 ×2",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_jieliu_streak_games", threshold = 10L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.JieliuStreak, metricKey = ProfileStore.StatJieliuStreakKey, threshold = 10L, medalPrefix = "medal2_" },
             new AchievementDef { id = "heqi_silver", name = "和气生财", desc = "连续 7 天登录且每天至少完成 1 局",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_login_play_streak_days", threshold = 7L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.LoginPlayStreak, metricKey = ProfileStore.StatLoginPlayStreakKey, threshold = 7L, medalPrefix = "medal2_" },
             new AchievementDef { id = "rijin_gold", name = "日进斗金", desc = "单日净赢 1000 万豆",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_best_day_net_beans", threshold = 10000000L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.BestDayNetBeans, metricKey = ProfileStore.StatBestDayNetKey, threshold = 10000000L, medalPrefix = "medal2_" },
             new AchievementDef { id = "yaochan_gold", name = "腰缠万贯", desc = "持有欢乐豆达到 10 亿",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Gold,
                 metric = AchievementMetric.CurrentBeans, metricKey = ProfileStore.BeansKey, threshold = 1000000000L, medalPrefix = "medal2_" },
             new AchievementDef { id = "dianshi_diamond", name = "点石成金", desc = "累计赢得欢乐豆 100 亿",
                 category = AchievementCategory.Wealth, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_beans_earned", threshold = 10000000000L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.TotalBeansEarned, metricKey = ProfileStore.StatTotalBeansEarnedKey, threshold = 10000000000L, medalPrefix = "medal2_" },
 
             // ---------- 第二组·社交类（6） ----------
             new AchievementDef { id = "guangjie_bronze", name = "广结善缘", desc = "好友数量达到 10 人",
                 category = AchievementCategory.Social, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_friend_count", threshold = 10L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatFriendCountKey, threshold = 10L, medalPrefix = "medal2_" },
             new AchievementDef { id = "chahua_bronze", name = "茶话会", desc = "在俱乐部房间完成 20 局",
                 category = AchievementCategory.Social, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_club_room_games", threshold = 20L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatClubRoomGamesKey, threshold = 20L, medalPrefix = "medal2_" },
             new AchievementDef { id = "rexinchang_bronze", name = "热心肠", desc = "累计赠送礼物 50 次",
                 category = AchievementCategory.Social, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_gifts_sent", threshold = 50L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatTotalGiftsKey, threshold = 50L, medalPrefix = "medal2_" },
             new AchievementDef { id = "shitu_silver", name = "师徒情深", desc = "与师父/徒弟共同完成 10 局",
                 category = AchievementCategory.Social, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_master_games_together", threshold = 10L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatMasterGamesKey, threshold = 10L, medalPrefix = "medal2_" },
             new AchievementDef { id = "clubstar_silver", name = "俱乐部之星", desc = "俱乐部周贡献第一名 1 次",
                 category = AchievementCategory.Social, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_club_weekly_top_count", threshold = 1L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatClubWeeklyTopKey, threshold = 1L, medalPrefix = "medal2_" },
             new AchievementDef { id = "renqi_gold", name = "人气王", desc = "累计收到点赞 100 次",
                 category = AchievementCategory.Social, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_likes_received", threshold = 100L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatTotalLikesKey, threshold = 100L, medalPrefix = "medal2_" },
 
             // ---------- 第二组·等级类（6） ----------
             new AchievementDef { id = "zhanlu_bronze", name = "崭露头角", desc = "赛季段位达到黄金",
                 category = AchievementCategory.Rank, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_season_rank_tier", threshold = 3L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatSeasonRankTierKey, threshold = 3L, medalPrefix = "medal2_" },
             new AchievementDef { id = "luhuo_silver", name = "炉火纯青", desc = "赛季段位达到铂金",
                 category = AchievementCategory.Rank, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_season_rank_tier", threshold = 4L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatSeasonRankTierKey, threshold = 4L, medalPrefix = "medal2_" },
             new AchievementDef { id = "dengfeng_gold", name = "登峰造极", desc = "赛季段位达到大师",
                 category = AchievementCategory.Rank, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_season_rank_tier", threshold = 6L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatSeasonRankTierKey, threshold = 6L, medalPrefix = "medal2_" },
             new AchievementDef { id = "chushen_diamond", name = "出神入化", desc = "赛季段位达到宗师",
                 category = AchievementCategory.Rank, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_season_rank_tier", threshold = 7L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatSeasonRankTierKey, threshold = 7L, medalPrefix = "medal2_" },
             new AchievementDef { id = "fanpu_diamond", name = "返璞归真", desc = "累计完成对局 5000 局",
                 category = AchievementCategory.Rank, tier = AchievementTier.Diamond,
                 metric = AchievementMetric.GamesPlayed, metricKey = ProfileStore.FenKongGamesKey, threshold = 5000L, medalPrefix = "medal2_" },
             new AchievementDef { id = "zongshi_diamond", name = "麻将宗师", desc = "赛季段位达到王者并保持 7 天",
                 category = AchievementCategory.Rank, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_season_rank_king_days", threshold = 7L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Virtual, metricKey = ProfileStore.StatSeasonKingDaysKey, threshold = 7L, medalPrefix = "medal2_" },
 
             // ---------- 第二组·特殊（4） ----------
             new AchievementDef { id = "lucky_bronze", name = "幸运儿", desc = "单局自摸 2 次",
                 category = AchievementCategory.Special, tier = AchievementTier.Bronze,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_games_with_2plus_zimo", threshold = 1L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.GamesWith2PlusZimo, metricKey = ProfileStore.StatGames2ZimoKey, threshold = 1L, medalPrefix = "medal2_" },
             new AchievementDef { id = "evergreen_silver", name = "常青树", desc = "累计登录 365 天",
                 category = AchievementCategory.Special, tier = AchievementTier.Silver,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_total_login_days", threshold = 365L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.TotalLoginDays, metricKey = ProfileStore.StatLoginDaysKey, threshold = 365L, medalPrefix = "medal2_" },
             new AchievementDef { id = "comeback2_gold", name = "绝地反击", desc = "单局先被胡 2 次、最终仍以第一名获胜",
                 category = AchievementCategory.Special, tier = AchievementTier.Gold,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_comeback2_wins", threshold = 1L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.Comeback2Wins, metricKey = ProfileStore.StatComeback2WinsKey, threshold = 1L, medalPrefix = "medal2_" },
             new AchievementDef { id = "tianxuan_diamond", name = "天选之人", desc = "起手听牌并胡牌（天听/地听）1 次",
                 category = AchievementCategory.Special, tier = AchievementTier.Diamond,
-                metric = AchievementMetric.Virtual, metricKey = "virtual_tianxuan_wins", threshold = 1L, medalPrefix = "medal2_" },
+                metric = AchievementMetric.TianxuanWins, metricKey = ProfileStore.StatTianxuanWinsKey, threshold = 1L, medalPrefix = "medal2_" },
         };
 
         /// <summary>全部成就定义（只读，共 60 条：前 30 条顺序与 MEDAL_ART.md 一致，后 30 条与 MEDAL_ART2.md 一致）。</summary>
@@ -337,6 +371,70 @@ namespace ChuanYue.App
                     return profile.Beans;
                 case AchievementMetric.AccountLevel:
                     return profile.Level;
+                case AchievementMetric.TotalHu:
+                    return profile.TotalHu;
+                case AchievementMetric.TotalGang:
+                    return profile.TotalGang;
+                case AchievementMetric.TotalZimo:
+                    return profile.TotalZimo;
+                case AchievementMetric.TotalBeansEarned:
+                    return profile.TotalBeansEarned;
+                case AchievementMetric.TotalCheckinDays:
+                    return profile.TotalCheckinDays;
+                case AchievementMetric.TotalAdsWatched:
+                    return profile.TotalAdsWatched;
+                case AchievementMetric.TotalShares:
+                    return profile.TotalShares;
+                case AchievementMetric.TotalRechargeCents:
+                    return profile.TotalRechargeCents;
+                case AchievementMetric.VeteranComposite:
+                    // 注册满 365 天且累计对局 >= 1000 才算达成（返回 1），否则 0。
+                    return (profile.AccountAgeDays >= 365
+                        && PlayerPrefs.GetInt(ProfileStore.FenKongGamesKey, 0) >= 1000) ? 1L : 0L;
+                case AchievementMetric.TotalWins:
+                    return profile.TotalWins;
+                case AchievementMetric.HuQixiaodui:
+                    return profile.HuQixiaodui;
+                case AchievementMetric.HuQingyise:
+                    return profile.HuQingyise;
+                case AchievementMetric.HuDuanyao:
+                    return profile.HuDuanyao;
+                case AchievementMetric.HuMenqing:
+                    return profile.HuMenqing;
+                case AchievementMetric.HuPengpeng:
+                    return profile.HuPengpeng;
+                case AchievementMetric.HuQianggang:
+                    return profile.HuQianggang;
+                case AchievementMetric.HuGangshang:
+                    return profile.HuGangshang;
+                case AchievementMetric.HuHaidilao:
+                    return profile.HuHaidilao;
+                case AchievementMetric.ComebackWins:
+                    return profile.ComebackWins;
+                case AchievementMetric.PerfectGames:
+                    return profile.PerfectGames;
+                case AchievementMetric.MiaoshouWins:
+                    return profile.MiaoshouWins;
+                case AchievementMetric.Comeback2Wins:
+                    return profile.Comeback2Wins;
+                case AchievementMetric.GamesWith2PlusZimo:
+                    return profile.GamesWith2PlusZimo;
+                case AchievementMetric.TianxuanWins:
+                    return profile.TianxuanWins;
+                case AchievementMetric.TotalLoginDays:
+                    return profile.TotalLoginDays;
+                case AchievementMetric.LoginPlayStreak:
+                    return profile.LoginPlayStreak;
+                case AchievementMetric.JieliuStreak:
+                    return profile.JieliuStreak;
+                case AchievementMetric.BestDayNetBeans:
+                    return profile.BestDayNetBeans;
+                case AchievementMetric.TotalChatSent:
+                    return profile.TotalChatSent;
+                case AchievementMetric.NewbieComposite:
+                    // 教程完成（cy_tutorial_done，Tutorial.Finish 写）且累计对局 >= 10。
+                    return (profile.TutorialDone
+                        && PlayerPrefs.GetInt(ProfileStore.FenKongGamesKey, 0) >= 10) ? 1L : 0L;
                 default:
                     return -1L; // Virtual：暂无现成统计
             }

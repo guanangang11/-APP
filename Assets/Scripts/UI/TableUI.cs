@@ -18,6 +18,7 @@ namespace ChuanYue.App
         private GameManager _game;
         private ServerGame _server;
         private bool _online;
+        private bool _disconnectHandled; // 中途断线重连耗尽的回落只处理一次
         private bool _onlineResultShown;
         private Text _statusText;
         private GameObject _handRoot;
@@ -93,6 +94,12 @@ namespace ChuanYue.App
             _server.OnLog += m => { if (_statusText != null) _statusText.text = m; };
             _server.OnSettlement += ShowOnlineResult;
             _server.OnError += m => { if (_statusText != null) _statusText.text = m; };
+            // 联网中途断线提示：重连中 / 已恢复走状态栏，重连耗尽走
+            // OnNetError 弹窗真回落（NetworkClient.OnError 此前无人订阅，
+            // 断线时玩家看不到任何提示、还会卡在死掉的联网牌桌上）。
+            NetworkClient.Instance.OnConnectionChanged += OnNetConnectionChanged;
+            NetworkClient.Instance.OnRoomResumed += OnNetRoomResumed;
+            NetworkClient.Instance.OnError += OnNetError;
             var canvas = UiFactory.MakeCanvas(gameObject, "TableCanvas");
             _canvas = canvas.gameObject;
             BuildTopBar(canvas.gameObject);
@@ -107,6 +114,13 @@ namespace ChuanYue.App
         void OnDestroy()
         {
             SfxManager.StopAmbience();
+            try
+            {
+                NetworkClient.Instance.OnConnectionChanged -= OnNetConnectionChanged;
+                NetworkClient.Instance.OnRoomResumed -= OnNetRoomResumed;
+                NetworkClient.Instance.OnError -= OnNetError;
+            }
+            catch { }
             if (_server != null) _server.Dispose();
         }
 
@@ -206,6 +220,7 @@ namespace ChuanYue.App
         private void StartOnline()
         {
             _online = true;
+            _disconnectHandled = false;
             _onlineResultShown = false;
             _server.Join((ok, msg) =>
             {
@@ -229,6 +244,49 @@ namespace ChuanYue.App
                     Refresh();
                 }
             });
+        }
+
+        /// <summary>联网对局中途断线：状态变化时在状态栏如实提示正在
+        /// 重连（双语词条）。本地模式不提示。随后的 Refresh 会按对局状态
+        /// 正常覆写状态栏，不额外处理。</summary>
+        private void OnNetConnectionChanged(ConnectionState state)
+        {
+            if (!_online) return;
+            if (state == ConnectionState.Disconnected || state == ConnectionState.Reconnecting || state == ConnectionState.Connecting)
+            {
+                if (_statusText != null) _statusText.text = Localization.Get("连接已断开，正在重连…");
+            }
+        }
+
+        /// <summary>重连成功接回原房间（服务端 120 秒保留 + 全量快照
+        /// 恢复）：状态栏提示一句对局继续。</summary>
+        private void OnNetRoomResumed()
+        {
+            if (!_online) return;
+            if (_statusText != null) _statusText.text = Localization.Get("已重新连接，对局继续");
+        }
+
+        /// <summary>重连次数耗尽（NetworkClient 已停自动重连并发
+        /// OnError）：真回落——目标模式落盘 Local，弹窗说明（与大厅开局
+        /// 失败同款文案），点「开始本地游戏」或关弹窗都以本地模式重开
+        /// 本局，不再把玩家卡在死掉的联网牌桌上。</summary>
+        private void OnNetError(string msg)
+        {
+            if (!_online || _disconnectHandled) return;
+            _disconnectHandled = true;
+            _online = false;
+            GameModeManager.SetTargetMode(GameMode.Local);
+            var box = Panels.OpenPanel(gameObject, Localization.Get("提示"), () => StartLocalAfterDisconnect(null));
+            var body = UiFactory.MakeText(box, "Body", Localization.Get("服务器连接失败，已切换本地模式。\n本地模式照常开局，豆子与战绩只保存在本机。"), 26, Palette.Ink);
+            UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 200);
+            var go = UiFactory.MakeButton(box, "BtnGoLocal", Localization.Get("开始本地游戏"), Palette.GoldBtn, () => StartLocalAfterDisconnect(box));
+            UiFactory.Place(go.GetComponent<RectTransform>(), 0, -180, 320, 80);
+        }
+
+        private void StartLocalAfterDisconnect(GameObject box)
+        {
+            if (box != null && box.transform.parent != null) UnityEngine.Object.Destroy(box.transform.parent.gameObject);
+            StartLocal(PlayerPrefs.GetString("cy_mode", "血战到底"));
         }
 
         void BuildTopBar(GameObject canvas)
@@ -475,7 +533,10 @@ namespace ChuanYue.App
             {
                 _lastDiscardSeat = ds; _lastDiscardTile = dt;
                 var brain = _game.seats[ds].brain;
-                ShowBotEmote(ds, Localization.Get(brain != null ? brain.PickEmote() : BotCharacter.RandomEmote()));
+                // PickEmote 按人格 emoteRate 门控，未触发返回 null → 不弹气泡
+                // （川妹子表情多、老茶客表情少）；联网模式无本地 brain，照旧随机。
+                string emote = brain != null ? brain.PickEmote() : BotCharacter.RandomEmote();
+                if (!string.IsNullOrEmpty(emote)) ShowBotEmote(ds, Localization.Get(emote));
                 ShowBotEmoteRotating(ds, null, 2.5f);
             }
             if (_game.gameOver) ShowResult();
@@ -504,7 +565,7 @@ namespace ChuanYue.App
                 for (int i = 0; i < 4 && i < st.seats.Length; i++)
                 {
                     if (_seatLabels[i] == null) continue;
-                    _seatLabels[i].text = i == 0 ? Localization.Get("本家") : Localization.Get(st.seats[i].name) + " ×" + st.seats[i].handCount;
+                    _seatLabels[i].text = i == 0 ? Localization.Get("本家") : Localization.GetName(st.seats[i].name) + " ×" + st.seats[i].handCount;
                 }
             }
             // Online bot emotes, driven by the server snapshot: discard
@@ -582,7 +643,7 @@ namespace ChuanYue.App
                 else if (st.phase == "over") _statusText.text = "";
                 else if (_server.IsMyTurn) _statusText.text = Localization.Get("轮到你出牌");
                 else if (st.currentSeat >= 0 && st.seats != null && st.currentSeat < st.seats.Length)
-                    _statusText.text = Localization.Get("等待") + Localization.Get(st.seats[st.currentSeat].name) + Localization.Get("出牌");
+                    _statusText.text = Localization.Get("等待") + Localization.GetName(st.seats[st.currentSeat].name) + Localization.Get("出牌");
             }
             var o = _server.Options;
             if (_btnHu != null) _btnHu.interactable = o.CanHu;
