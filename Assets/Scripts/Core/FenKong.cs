@@ -14,6 +14,9 @@ namespace ChuanYue.Mahjong
     ///   玩家长期卡在赢一把输一把附近，体验一直强。
     /// - 连败/连胜的基础 Bias 与豆子均衡走同一个 Bias（相加后钳制在 [-2,+2]），
     ///   不另起一套系数。BotAggression、摸牌期影响、新手 bot -10% 全部保留。
+    /// - 第三段（引导）只提供只读查询 ShouldSuggestAd / ShouldSuggestRecharge：
+    ///   豆子明显低于基线或连败时返回 true，供 UI 决定是否弹“看广告领豆” /
+    ///   “充值钻石”引导。本类不弹任何 UI、不改任何状态。
     /// Bounds are small and capped; there is no real money anywhere in the game,
     /// no cash-out, and no hidden charge. All tuning is logged to the profile.
     /// </summary>
@@ -29,6 +32,7 @@ namespace ChuanYue.Mahjong
         // 豆子均衡修正（-2..+2）：由 SetBeansState 每局开局算出，与基础 Bias 相加。
         private int _beansAdjust;
         private bool _beansAdjustActive;
+        private bool _beansRatioKnown;   // SetBeansState 调用过后 BeansRatio 才有意义（此前默认 0 不可用）
         public double BeansRatio { get; private set; }
         public int BeansAdjust { get { return _beansAdjustActive ? _beansAdjust : 0; } }
 
@@ -101,6 +105,7 @@ namespace ChuanYue.Mahjong
             _beansAdjust = 0;
             _beansAdjustActive = false;
             BeansRatio = baseline > 0 ? (double)beans / baseline : 1.0;
+            _beansRatioKnown = true;
             if (GamesPlayed < EquilibriumGames) return;
             if (baseline <= 0) return;
             if (BeansRatio >= 2.0) _beansAdjust = -2;
@@ -109,6 +114,60 @@ namespace ChuanYue.Mahjong
             else if (BeansRatio <= 0.75) _beansAdjust = 1;
             else _beansAdjust = 0;
             _beansAdjustActive = true;
+        }
+
+        // ================= 第三段：引导查询（只读，不弹窗、不改状态） =================
+
+        // 引导阈值（依据：全部复用本文件已有的分界线，不另设新口径）：
+        // - 广告线 0.5：SetBeansState 里 BeansRatio <= 0.5 就是“输太多”档（修正 +2），
+        //   豆子掉到基线一半以下，说明免费补给（看广告领豆）该出场了；
+        //   连败 3 与 Bias 里“连败 >= 3 给 +2 放水”是同一条线。
+        // - 充值线 0.25 / 连败 5：比广告线严一倍。原版顺序是先引导免费广告、
+        //   再引导充值，所以充值只在豆子接近见底（基线四分之一）或长连败时才建议；
+        //   连败 5 与 Bias 里“连胜 >= 5 收紧到 -2”对称，是本文件的极端档。
+        // - 两条查询都要求 GamesPlayed >= EquilibriumGames：前 5 局是强手牌期，
+        //   只让玩家赢得爽，绝不在这个阶段弹任何引导（与均衡同口径）。
+        public const double SuggestAdBeansRatio = 0.5;
+        public const int SuggestAdLossStreak = 3;
+        public const double SuggestRechargeBeansRatio = 0.25;
+        public const int SuggestRechargeLossStreak = 5;
+
+        /// <summary>
+        /// 是否建议弹“看广告领豆”引导：豆子低于基线一半，或连败 3 局以上。
+        /// 只读查询，UI（Panels 等）拿当前豆子与基线来问；弹不弹、怎么弹归 UI。
+        /// </summary>
+        public bool ShouldSuggestAd(long beans, long baseline)
+        {
+            if (GamesPlayed < EquilibriumGames) return false;
+            double ratio = baseline > 0 ? (double)beans / baseline : 1.0;
+            return ratio <= SuggestAdBeansRatio || ConsecutiveLosses >= SuggestAdLossStreak;
+        }
+
+        /// <summary>同上，但用 SetBeansState 已记录的 BeansRatio（未调用过时只看连败）。</summary>
+        public bool ShouldSuggestAd()
+        {
+            if (GamesPlayed < EquilibriumGames) return false;
+            return ConsecutiveLosses >= SuggestAdLossStreak
+                || (_beansRatioKnown && BeansRatio <= SuggestAdBeansRatio);
+        }
+
+        /// <summary>
+        /// 是否建议弹“充值钻石”引导：豆子低于基线四分之一，或连败 5 局以上。
+        /// 门槛比广告严：先免费广告、后充值，豆子没到见底不推充值。
+        /// </summary>
+        public bool ShouldSuggestRecharge(long beans, long baseline)
+        {
+            if (GamesPlayed < EquilibriumGames) return false;
+            double ratio = baseline > 0 ? (double)beans / baseline : 1.0;
+            return ratio <= SuggestRechargeBeansRatio || ConsecutiveLosses >= SuggestRechargeLossStreak;
+        }
+
+        /// <summary>同上，但用 SetBeansState 已记录的 BeansRatio（未调用过时只看连败）。</summary>
+        public bool ShouldSuggestRecharge()
+        {
+            if (GamesPlayed < EquilibriumGames) return false;
+            return ConsecutiveLosses >= SuggestRechargeLossStreak
+                || (_beansRatioKnown && BeansRatio <= SuggestRechargeBeansRatio);
         }
 
         /// <summary>Apply the bias to a freshly dealt hand: swap in a pair when gentle.</summary>

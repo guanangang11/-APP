@@ -327,14 +327,18 @@ namespace ChuanYue.Mahjong
             return CalcFanCore(eff, selfDrawn, gangKind, singleWait, gangFlower).types;
         }
 
-        /// <summary>刮风下雨: gang scores immediately, in fan units (x base score).</summary>
+        /// <summary>
+        /// 刮风下雨：杠分（番）。直杠 2（点杠者一人付 2）；弯杠/暗杠 6，
+        /// 与 GangPayments 其余三家各付 2（共 6）对上，否则每杠凭空少 4 番。
+        /// 与后端 rules.js 的 gangScore 完全一致。
+        /// </summary>
         public static int GangScore(GangKind kind)
         {
             switch (kind)
             {
                 case GangKind.ZhiGang: return 2;
-                case GangKind.WanGang: return 2;
-                case GangKind.AnGang: return 2;
+                case GangKind.WanGang: return 6;
+                case GangKind.AnGang: return 6;
                 default: return 0;
             }
         }

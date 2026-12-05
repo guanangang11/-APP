@@ -31,26 +31,40 @@ _profile = profile;
 _refresh = refresh;
 _tab = Tab.Beans;
 _channel = DefaultChannel();
-_box = Panels.OpenPanel(parent, "商城 · 充值");
+_box = Panels.OpenPanel(parent, Localization.Get("商城 · 充值"));
 BuildTabs();
 BuildContent();
 }
 
 /// <summary>余额不足引导：豆子不够时弹提示，两个选项并排——
-/// 左“看广告领 2000万豆”（免费，调激励广告），右“充值钻石”（进充值面板，钻石可兑换豆子）。
+/// 默认左“看广告领 2000万豆”（免费，走 AdManager.WatchAd 统一入口），右“充值钻石”（进充值面板，钻石可兑换豆子）。
+/// 分控引导侧重（FenKong 第三段查询，只调顺序与样式，不改价格/奖励、不新增弹窗）：
+/// ShouldSuggestAd 为真时广告按钮保持排前且金色、充值按钮降为蓝色；
+/// ShouldSuggestRecharge 为真时充值按钮换到排前且金色、广告按钮降为蓝色
+/// （充值线比广告线严，为真时广告线必然同真，以更严的充值线为准）；
+/// 两者都假（含拿不到豆子基线）时保持默认布局：两按钮同为金色、广告在左。
 /// TableUI（结算后）、HallUI（豆子旁的 + 号）调用。</summary>
 public static void ShopPrompt(GameObject parent, ProfileStore profile, System.Action refresh, string reason)
 {
-var box = Panels.OpenPanel(parent, "豆子不足");
-var body = UiFactory.MakeText(box, "Body", reason + "\n当前豆子：" + BeansFormat.Format(profile.Beans) + "，领金币或充值后可继续游戏。\n虚拟货币，不可提现。", 26, Palette.Ink);
+var box = Panels.OpenPanel(parent, Localization.Get("豆子不足"));
+var body = UiFactory.MakeText(box, "Body", reason + Localization.Get("\n当前豆子：") + BeansFormat.Format(profile.Beans) + Localization.Get("，领金币或充值后可继续游戏。\n虚拟货币，不可提现。"), 26, Palette.Ink);
 UiFactory.Place(body.GetComponent<RectTransform>(), 0, 60, 1000, 260);
-int remain = RewardedAdService.RemainingToday();
-string adLabel = remain > 0 ? "看广告领 " + BeansFormat.Format(RewardedAdService.RewardBeans) + " 豆（剩 " + remain + " 次）" : "今日广告已领完";
-var ad = UiFactory.MakeButton(box, "BtnWatchAd", adLabel, Palette.GoldBtn, () =>
+bool suggestAd, suggestRecharge;
+bool hasGuidance = TryFenKongGuidance(profile, out suggestAd, out suggestRecharge);
+bool rechargeFirst = hasGuidance && suggestRecharge;
+bool adFirst = hasGuidance && suggestAd && !suggestRecharge;
+float adX = rechargeFirst ? 260 : -260;
+float rechargeX = rechargeFirst ? -260 : 260;
+Color adColor = rechargeFirst ? Palette.BlueBtn : Palette.GoldBtn;
+Color rechargeColor = adFirst ? Palette.BlueBtn : Palette.GoldBtn;
+int remain = AdManager.RemainingToday();
+string adLabel = remain > 0 ? Localization.Get("看广告领 ") + BeansFormat.Format(AdManager.RewardBeans) + Localization.Get(" 豆（剩 ") + remain + Localization.Get(" 次）") : Localization.Get("今日广告已领完");
+var ad = UiFactory.MakeButton(box, "BtnWatchAd", adLabel, adColor, () =>
 {
-RewardedAdService.WatchAd(parent, profile, (ok, msg) =>
+AdManager.WatchAd(parent, profile, outcome =>
 {
-if (ok)
+string msg = outcome != null ? outcome.message : "";
+if (outcome != null && outcome.IsSuccess)
 {
 Object.Destroy(box.transform.parent.gameObject);
 refresh?.Invoke();
@@ -62,27 +76,72 @@ ShowAdReward(parent, msg);
 }
 });
 });
-UiFactory.Place(ad.GetComponent<RectTransform>(), -260, -220, 440, 80);
-var go = UiFactory.MakeButton(box, "BtnGoRecharge", "充值钻石", Palette.GoldBtn, () =>
+UiFactory.Place(ad.GetComponent<RectTransform>(), adX, -220, 440, 80);
+var go = UiFactory.MakeButton(box, "BtnGoRecharge", Localization.Get("充值钻石"), rechargeColor, () =>
 {
 Object.Destroy(box.transform.parent.gameObject);
 Show(parent, profile, refresh);
 });
-UiFactory.Place(go.GetComponent<RectTransform>(), 260, -220, 440, 80);
-var later = UiFactory.MakeButton(box, "BtnLater", "以后再说", Palette.BlueBtn, () =>
+UiFactory.Place(go.GetComponent<RectTransform>(), rechargeX, -220, 440, 80);
+var later = UiFactory.MakeButton(box, "BtnLater", Localization.Get("以后再说"), Palette.BlueBtn, () =>
 {
 Object.Destroy(box.transform.parent.gameObject);
 });
 UiFactory.Place(later.GetComponent<RectTransform>(), 0, -310, 220, 56);
 }
 
+/// <summary>分控引导查询（只读）：ShopPrompt 没有现成的 FenKong 实例可拿
+/// （本地模式的实例在 GameManager 里，联网模式客户端根本没有 FenKong），
+/// 这里现建一个临时实例、用 ProfileStore 持久化计数恢复局数/连败
+/// （LoadFenKong 读 cy_fk_games / cy_fk_wins / cy_fk_losses），
+/// 再拿豆子数与基线调带参版 ShouldSuggestAd / ShouldSuggestRecharge。
+/// 基线只读原始键 cy_beans_baseline（ProfileStore.BeansBaselineKey）：
+/// 不走 BeansBaseline 属性——它缺失时会自动以当前豆子初始化并落盘，
+/// 联网模式下不应由 UI 顺手造基线。拿不到基线（键缺失/解析失败/≤0）
+/// 返回 false，两个建议都为假，ShopPrompt 保持默认布局。</summary>
+private static bool TryFenKongGuidance(ProfileStore profile, out bool suggestAd, out bool suggestRecharge)
+{
+suggestAd = false;
+suggestRecharge = false;
+if (profile == null) return false;
+long baseline;
+if (!TryReadBeansBaseline(out baseline)) return false;
+var fk = new Mahjong.FenKong();
+profile.LoadFenKong(fk);
+suggestAd = fk.ShouldSuggestAd(profile.Beans, baseline);
+suggestRecharge = fk.ShouldSuggestRecharge(profile.Beans, baseline);
+return suggestAd || suggestRecharge;
+}
+
+/// <summary>只读原始豆子基线键（cy_beans_baseline），不触发任何初始化/落盘。
+/// 存储格式与 ProfileStore.GetLong 一致：优先字符串存的 long，
+/// 其次旧版 int 键。读到正数才算拿到基线。</summary>
+private static bool TryReadBeansBaseline(out long baseline)
+{
+baseline = 0;
+string s = PlayerPrefs.GetString(ProfileStore.BeansBaselineKey, "");
+long v;
+if (!string.IsNullOrEmpty(s) && long.TryParse(s, out v) && v > 0)
+{
+baseline = v;
+return true;
+}
+int old = PlayerPrefs.GetInt(ProfileStore.BeansBaselineKey, -1);
+if (old > 0)
+{
+baseline = old;
+return true;
+}
+return false;
+}
+
 /// <summary>看广告领奖后的结果提示（大厅广告按钮与 ShopPrompt 共用）。</summary>
 public static void ShowAdReward(GameObject parent, string msg)
 {
-var box = Panels.OpenPanel(parent, "领取金币");
-var body = UiFactory.MakeText(box, "Body", msg, 26, Palette.Ink);
+var box = Panels.OpenPanel(parent, Localization.Get("领取金币"));
+var body = UiFactory.MakeText(box, "Body", Localization.Get(msg), 26, Palette.Ink);
 UiFactory.Place(body.GetComponent<RectTransform>(), 0, 40, 1000, 260);
-var ok = UiFactory.MakeButton(box, "BtnOk", "好的", Palette.GoldBtn, () =>
+var ok = UiFactory.MakeButton(box, "BtnOk", Localization.Get("好的"), Palette.GoldBtn, () =>
 {
 Object.Destroy(box.transform.parent.gameObject);
 });
@@ -99,7 +158,7 @@ return PaymentChannel.Simulated;
 
 private static void BuildTabs()
 {
-string[] names = { "豆子", "钻石", "兑换", "购买记录"};
+string[] names = { Localization.Get("豆子"), Localization.Get("钻石"), Localization.Get("兑换"), Localization.Get("购买记录") };
 for (int i = 0; i < names.Length; i++)
 {
 int idx = i;
@@ -110,7 +169,7 @@ UiFactory.Place(b.GetComponent<RectTransform>(), -450 + i * 230, 280, 200, 70);
 }
 _balanceText = UiFactory.MakeText(_box, "TxtBalance", "", 28, Palette.Ink);
 UiFactory.Place(_balanceText.GetComponent<RectTransform>(), 0, 210, 900, 50);
-_statusText = UiFactory.MakeText(_box, "TxtStatus", "虚拟货币，不可提现。", 22, Palette.Ink);
+_statusText = UiFactory.MakeText(_box, "TxtStatus", Localization.Get("虚拟货币，不可提现。"), 22, Palette.Ink);
 UiFactory.Place(_statusText.GetComponent<RectTransform>(), 0, -300, 1000, 40);
 RefreshBalance();
 }
@@ -118,7 +177,7 @@ RefreshBalance();
 private static void RefreshBalance()
 {
 if (_balanceText!= null && _profile!= null)
-_balanceText.text = "豆 " + BeansFormat.Format(_profile.Beans) + " 钻 " + _profile.Diamonds;
+_balanceText.text = Localization.Get("豆 ") + BeansFormat.Format(_profile.Beans) + Localization.Get(" 钻 ") + _profile.Diamonds;
 }
 
 private static void BuildContent()
@@ -163,20 +222,20 @@ case Tab.Orders: BuildOrders(); break;
 
 private static void BuildChannels(int y)
 {
-var label = UiFactory.MakeText(_content, "LblChannel", "支付方式：", 24, Palette.Ink);
+var label = UiFactory.MakeText(_content, "LblChannel", Localization.Get("支付方式："), 24, Palette.Ink);
 UiFactory.Place(label.GetComponent<RectTransform>(), -480, y, 160, 50);
 var providers = PaymentProviderFactory.AvailableProviders();
 for (int i = 0; i < providers.Length; i++)
 {
 var p = providers[i];
-var b = UiFactory.MakeButton(_content, "Ch_" + p.Channel, p.DisplayName,
+var b = UiFactory.MakeButton(_content, "Ch_" + p.Channel, Localization.Get(p.DisplayName),
 _channel == p.Channel? Palette.GoldBtn: Palette.BlueBtn,
 () => { _channel = p.Channel; RebuildContent();});
 UiFactory.Place(b.GetComponent<RectTransform>(), -280 + i * 260, y, 240, 60);
 }
 if (providers.Length == 0)
 {
-var t = UiFactory.MakeText(_content, "NoChannel", "当前平台暂无可用支付渠道。", 24, Palette.AccentRed);
+var t = UiFactory.MakeText(_content, "NoChannel", Localization.Get("当前平台暂无可用支付渠道。"), 24, Palette.AccentRed);
 UiFactory.Place(t.GetComponent<RectTransform>(), 0, y, 600, 50);
 }
 }
@@ -191,9 +250,9 @@ int y = 60 - i * 62;
 string badge = "";
 if (paid &&!string.IsNullOrEmpty(p.tag) && RechargeCatalog.CanFirstDouble(p.id)) badge = "";
 else if (!string.IsNullOrEmpty(p.tag)) badge = "";
-var name = UiFactory.MakeText(_content, "P_" + p.id, p.name + badge, 26, Palette.Ink);
+var name = UiFactory.MakeText(_content, "P_" + p.id, Localization.Get(p.name) + badge, 26, Palette.Ink);
 UiFactory.Place(name.GetComponent<RectTransform>(), -380, y, 380, 56);
-string btnLabel = paid? "购买 " + p.PriceText: p.diamondCost + " 钻兑换";
+string btnLabel = paid? Localization.Get("购买 ") + p.PriceText: p.diamondCost + Localization.Get(" 钻兑换");
 var buy = UiFactory.MakeButton(_content, "Buy_" + p.id, btnLabel, Palette.GoldBtn, () => OnBuy(p));
 UiFactory.Place(buy.GetComponent<RectTransform>(), 380, y, 300, 56);
 }
@@ -201,35 +260,35 @@ UiFactory.Place(buy.GetComponent<RectTransform>(), 380, y, 300, 56);
 
 private static void BuildExchange()
 {
-var hint = UiFactory.MakeText(_content, "HintEx", "用钻石兑换豆子（虚拟货币互换，不可提现）。", 24, Palette.Ink);
+var hint = UiFactory.MakeText(_content, "HintEx", Localization.Get("用钻石兑换豆子（虚拟货币互换，不可提现）。"), 24, Palette.Ink);
 UiFactory.Place(hint.GetComponent<RectTransform>(), 0, 150, 900, 50);
 for (int i = 0; i < RechargeCatalog.ExchangePacks.Count; i++)
 {
 var p = RechargeCatalog.ExchangePacks[i];
 int y = 60 - i * 62;
-var name = UiFactory.MakeText(_content, "Ex_" + p.id, p.name, 26, Palette.Ink);
+var name = UiFactory.MakeText(_content, "Ex_" + p.id, Localization.Get(p.name), 26, Palette.Ink);
 UiFactory.Place(name.GetComponent<RectTransform>(), -380, y, 380, 56);
-var buy = UiFactory.MakeButton(_content, "ExBuy_" + p.id, p.diamondCost + " 钻兑换", Palette.GoldBtn, () =>
+var buy = UiFactory.MakeButton(_content, "ExBuy_" + p.id, p.diamondCost + Localization.Get(" 钻兑换"), Palette.GoldBtn, () =>
 {
 if (GameModeManager.IsOnline)
 {
-SetStatus("正在兑换…");
+SetStatus(Localization.Get("正在兑换…"));
 RechargeService.ExchangeOnline(p, _profile, (ok, msg) =>
 {
-SetStatus(msg);
+SetStatus(Localization.Get(msg));
 _refresh?.Invoke();
 if (_box!= null) RebuildContent();
 });
 return;
 }
-string msg;
-if (RechargeService.Exchange(p, _profile, out msg))
+string exMsg;
+if (RechargeService.Exchange(p, _profile, out exMsg))
 {
-SetStatus(msg);
+SetStatus(Localization.Get(exMsg));
 _refresh?.Invoke();
 RebuildContent();
 }
-else SetStatus(msg + "，请先充值钻石。");
+else SetStatus(Localization.Get(exMsg) + Localization.Get("，请先充值钻石。"));
 });
 UiFactory.Place(buy.GetComponent<RectTransform>(), 380, y, 300, 56);
 }
@@ -240,14 +299,14 @@ private static void BuildOrders()
 var orders = OrderStore.Load();
 if (orders.Count == 0)
 {
-var t = UiFactory.MakeText(_content, "NoOrders", "暂无购买记录。", 26, Palette.Ink);
+var t = UiFactory.MakeText(_content, "NoOrders", Localization.Get("暂无购买记录。"), 26, Palette.Ink);
 UiFactory.Place(t.GetComponent<RectTransform>(), 0, 60, 600, 60);
 return;
 }
 string lines = "";
 foreach (var o in orders)
-lines += o.time + " " + o.productName + " " + o.channel + " " +
-(o.priceCents > 0? "$" + (o.priceCents / 100) + "." + (o.priceCents % 100).ToString("00"): "兑换") +
+lines += o.time + " " + Localization.Get(o.productName) + " " + Localization.Get(o.channel) + " " +
+(o.priceCents > 0? "$" + (o.priceCents / 100) + "." + (o.priceCents % 100).ToString("00"): Localization.Get("兑换")) +
 " " + StatusText(o.status) + "\n";
 var body = UiFactory.MakeText(_content, "Orders", lines, 24, Palette.Ink);
 UiFactory.Place(body.GetComponent<RectTransform>(), 0, -40, 1080, 460);
@@ -257,20 +316,20 @@ private static string StatusText(string status)
 {
 switch (status)
 {
-case "success": return "已到账";
-case "cancelled": return "已取消";
-default: return "失败";
+case "success": return Localization.Get("已到账");
+case "cancelled": return Localization.Get("已取消");
+default: return Localization.Get("失败");
 }
 }
 
 private static void OnBuy(RechargeProduct p)
 {
-SetStatus("正在调起支付…");
+SetStatus(Localization.Get("正在调起支付…"));
 // 确认框挂在原始父节点下（而非充值面板自己的遮罩根节点），
 // 避免用户在模拟支付 1.5 秒等待里关掉充值面板时确认框被一起销毁。
 RechargeService.Buy(p, _channel, _parent, _profile, (ok, granted, msg) =>
 {
-SetStatus(msg);
+SetStatus(Localization.Get(msg));
 _refresh?.Invoke();
 if (_box!= null) RebuildContent();
 });

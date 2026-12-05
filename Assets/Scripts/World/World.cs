@@ -220,6 +220,19 @@ namespace ChuanYue.App
                 felt.mainTexture = feltTex;
                 felt.mainTextureScale = new Vector2(3, 3);
             }
+            // Settings choice (cy_table_centre, 0-55): centre pattern from
+            // TableDecorArt on the felt centre. The pattern carries its own
+            // felt backing, so it replaces the cloth texture untiled and
+            // untinted; a missing file keeps the cloth / felt texture
+            // chosen above.
+            var centreSprite = TableDecorArt.Centre(Mathf.Clamp(
+                PlayerPrefs.GetInt("cy_table_centre", 0), 0, TableDecorArt.CentreCount - 1));
+            if (centreSprite != null)
+            {
+                felt.mainTexture = centreSprite.texture;
+                felt.mainTextureScale = new Vector2(1, 1);
+                felt.color = Color.white;
+            }
             var wood = new Material(Shader.Find("Standard"));
             wood.color = new Color(0.55f, 0.38f, 0.2f);
             var woodTex = TableArt.WoodFrame;
@@ -227,6 +240,17 @@ namespace ChuanYue.App
             {
                 wood.mainTexture = woodTex;
                 wood.mainTextureScale = new Vector2(2, 1);
+            }
+            // Settings choice (cy_table_frame, 0-41): frame strip from
+            // TableDecorArt on the table frame material, untiled and
+            // untinted; a missing file keeps the wood texture above.
+            var frameSprite = TableDecorArt.Frame(Mathf.Clamp(
+                PlayerPrefs.GetInt("cy_table_frame", 0), 0, TableDecorArt.FrameCount - 1));
+            if (frameSprite != null)
+            {
+                wood.mainTexture = frameSprite.texture;
+                wood.mainTextureScale = new Vector2(1, 1);
+                wood.color = Color.white;
             }
             var silver = new Material(Shader.Find("Standard"));
             silver.color = new Color(0.85f, 0.88f, 0.9f);

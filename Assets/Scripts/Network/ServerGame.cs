@@ -73,6 +73,13 @@ namespace ChuanYue.App
         private bool _joinRetried;
         private bool _disposed;
         private int _lastHuCount = -1;
+        /// <summary>累计统计防重复：已记过统计的房间号。settlement 一局只下发一次，
+        /// 但断线重连/恢复可能重发，同一 roomId 只记一次；Rematch 时清空。</summary>
+        private string _statsRecordedRoomId;
+        /// <summary>刚收到 joined（新进房或断线重连恢复）时置位：紧随其后的第一份
+        /// state 是服务端给的完整快照（开局 emitState / resume 重发），不是增量变化，
+        /// ApplyState 要按“重建”处理：只同步基线，不补播胡牌特效。</summary>
+        private bool _resyncPending;
 
         public ServerGame()
         {
@@ -92,10 +99,10 @@ namespace ChuanYue.App
         /// 若服务端报 already_in_room（旧房间 30 秒内未回收），先全新重连一次再 join。</summary>
         public void Join(Action<bool, string> cb)
         {
-            if (_disposed) { cb(false, "对局已结束"); return; }
+            if (_disposed) { cb(false, Localization.Get("对局已结束")); return; }
             if (!NetworkClient.Instance.IsAuthed)
             {
-                cb(false, "未连接服务器");
+                cb(false, Localization.Get("未连接服务器"));
                 return;
             }
             _joinCallback = cb;
@@ -118,7 +125,7 @@ namespace ChuanYue.App
                 _joinWaiting = false;
                 var cb = _joinCallback;
                 _joinCallback = null;
-                cb?.Invoke(false, "匹配超时，请重试");
+                cb?.Invoke(false, Localization.Get("匹配超时，请重试"));
             }
         }
 
@@ -126,13 +133,14 @@ namespace ChuanYue.App
         /// already_in_room；这里先全新重连（清掉旧房间号）再 join。</summary>
         public void Rematch(Action<bool, string> cb)
         {
-            if (_disposed) { cb(false, "对局已结束"); return; }
+            if (_disposed) { cb(false, Localization.Get("对局已结束")); return; }
             InRoom = false;
             RoomId = null;
             State = null;
+            _statsRecordedRoomId = null;
             NetworkClient.Instance.ReconnectFresh((ok) =>
             {
-                if (!ok) { cb(false, "连接服务器失败"); return; }
+                if (!ok) { cb(false, Localization.Get("连接服务器失败")); return; }
                 Join(cb);
             });
         }
@@ -187,6 +195,8 @@ namespace ChuanYue.App
                         {
                             RoomId = j.roomId;
                             InRoom = true;
+                            // 无论新房还是 resumed 恢复房，下一份 state 都是完整快照。
+                            _resyncPending = true;
                         }
                     }
                     catch { }
@@ -195,7 +205,7 @@ namespace ChuanYue.App
                         _joinWaiting = false;
                         var cb = _joinCallback;
                         _joinCallback = null;
-                        cb?.Invoke(true, "已进房");
+                        cb?.Invoke(true, Localization.Get("已进房"));
                     }
                     break;
                 case "state":
@@ -248,7 +258,7 @@ namespace ChuanYue.App
                         _joinWaiting = false;
                         var cb = _joinCallback;
                         _joinCallback = null;
-                        cb?.Invoke(false, "连接服务器失败");
+                        cb?.Invoke(false, Localization.Get("连接服务器失败"));
                         return;
                     }
                     NetworkClient.Instance.SendRaw("{\"type\":\"join\"}");
@@ -260,12 +270,18 @@ namespace ChuanYue.App
 
         private void ApplyState(GameStateDto s)
         {
+            // 完整快照重建判定：刚 joined 待同步、本实例还没状态、或房间号变了
+            // （再来一局 Rematch 已把 State 清空，也走第一条）。重建时快照里的
+            // huCount 是历史累计值：只更新基线，绝不能因为它比旧计数大就补播
+            // 胡牌特效，否则断线重连一恢复就会对着早已胡过的牌再播一次光束。
+            bool rebuild = _resyncPending || State == null
+                || !string.Equals(s.roomId, State.roomId);
             int prevHu = _lastHuCount;
             State = s;
             if (s.huCount >= 0) _lastHuCount = s.huCount;
             // 胡牌数增加时 TableUI 播胡牌特效（用 OnStateChanged 触发方判断）。
-            if (prevHu >= 0 && s.huCount > prevHu) _huCountIncreased = true;
-            else _huCountIncreased = false;
+            _huCountIncreased = !rebuild && prevHu >= 0 && s.huCount > prevHu;
+            _resyncPending = false;
             if (s.log != null && s.log.Length > 0)
             {
                 string last = s.log[s.log.Length - 1];
@@ -309,6 +325,30 @@ namespace ChuanYue.App
                     };
                 }
             }
+            // 累计统计（联网口径与本地 GameManager 一致，只记真人座位 seats[0]）：
+            // 同一 roomId 只记一次，防 settlement 重发重复累加；本地与联网是两条
+            // 互斥路径（TableUI 按模式二选一），同一局不会两边都记。
+            if (s.seats != null && s.seats.Length > 0 && s.seats[0] != null
+                && !string.Equals(_statsRecordedRoomId, s.roomId))
+            {
+                _statsRecordedRoomId = s.roomId;
+                var me = s.seats[0];
+                var store = new ProfileStore();
+                if (me.isHu)
+                {
+                    store.AddHu();
+                    // 自摸判定：番型含「自摸」且不是抢杠胡（与本地 DoHu 口径一致）。
+                    bool zimo = !me.isQiangGang && me.fanTypes != null
+                        && Array.IndexOf(me.fanTypes, "自摸") >= 0;
+                    if (zimo) store.AddZimo();
+                }
+                // 结算 DTO 只给分项杠分（每杠固定番：直 2 / 弯 6 / 暗 6，与
+                // MahjongRules.GangScore 及服务端 rules.js 一致），按番数反推杠数一次记完。
+                int gangs = me.gangZhi / 2 + me.gangWan / 6 + me.gangAn / 6;
+                if (gangs > 0) store.AddGang(gangs);
+                // 一局一次；RecordGameWin 对净输/零无副作用。
+                store.RecordGameWin(s.myNetBeans);
+            }
             // 结算面板显示的“本局收益”以服务端 myNetBeans 为准（与 seats[0] 一致）。
             OnSettlement?.Invoke(r);
             OnStateChanged?.Invoke();
@@ -319,22 +359,24 @@ namespace ChuanYue.App
         {
             switch (code)
             {
-                case "must_discard_missing_suit_first": return "定缺的牌要先打出去";
-                case "not_your_turn": return "还没轮到你出牌";
-                case "not_in_hand": return "手里没有这张牌";
-                case "not_in_room": return "还没进房间，请重新匹配";
-                case "already_in_room": return "已在房间中";
-                case "game_over": return "本局已结束";
-                case "auth_required": return "请先登录";
-                case "unauthorized": return "登录已过期，请重新进大厅";
-                case "invalid_missing_suit": return "定缺选择无效";
-                case "cannot_peng": return "现在不能碰";
-                case "cannot_gang": return "现在不能杠";
-                case "cannot_hu": return "现在不能胡";
-                case "unknown_type": return "未知消息类型";
-                case "bad_json": return "消息格式错误";
-                case "bad_message": return "消息格式错误";
-                default: return string.IsNullOrEmpty(code) ? "操作失败" : code;
+                case "must_discard_missing_suit_first": return Localization.Get("定缺的牌要先打出去");
+                case "not_your_turn": return Localization.Get("还没轮到你出牌");
+                case "tile_not_in_hand": return Localization.Get("手里没有这张牌");
+                case "not_in_room": return Localization.Get("还没进房间，请重新匹配");
+                case "already_in_room": return Localization.Get("已在房间中");
+                case "game_over": return Localization.Get("本局已结束");
+                case "auth_required": return Localization.Get("请先登录");
+                case "unauthorized": return Localization.Get("登录已过期，请重新进大厅");
+                case "invalid_missing_suit": return Localization.Get("定缺选择无效");
+                case "invalid_state": return Localization.Get("当前状态不能进行此操作");
+                case "no_claim_window": return Localization.Get("当前没有待认领的牌");
+                case "cannot_peng": return Localization.Get("现在不能碰");
+                case "cannot_gang": return Localization.Get("现在不能杠");
+                case "cannot_hu": return Localization.Get("现在不能胡");
+                case "unknown_type": return Localization.Get("未知消息类型");
+                case "bad_json": return Localization.Get("消息格式错误");
+                case "bad_message": return Localization.Get("消息格式错误");
+                default: return string.IsNullOrEmpty(code) ? Localization.Get("操作失败") : code;
             }
         }
     }

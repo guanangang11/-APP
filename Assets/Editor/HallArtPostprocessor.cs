@@ -21,6 +21,7 @@ namespace ChuanYue.App
         {
             var ti = (TextureImporter)assetImporter;
             string file = System.IO.Path.GetFileNameWithoutExtension(assetPath);
+            ApplyPlatformSettings(ti);
             if (assetPath.StartsWith(TileArtDir))
             {
                 if (file == "tile_side" || file == "tile_top")
@@ -75,6 +76,29 @@ namespace ChuanYue.App
             else if (file == "panel_bg") ti.spriteBorder = new Vector4(68, 68, 68, 68);
             else if (file == "panel_head") ti.spriteBorder = new Vector4(24, 24, 24, 24);
             else ti.spriteBorder = Vector4.zero;
+        }
+
+        // Platform texture settings (performance audit M6): cap the size
+        // at 2048 and force ASTC 6x6 compression on Android and iOS, so a
+        // texture can never fall back to uncompressed Truecolor on device
+        // (one uncompressed 2048x2048 RGBA texture takes 16 MB of GPU
+        // memory). ASTC 6x6 is used on both platforms: a single format
+        // covers RGB and RGBA with better gradient quality than ETC2,
+        // and every target device supports it (Android GLES 3.1+ /
+        // Vulkan, iPhone A8 and later). Standalone keeps the defaults.
+        // Applies to both folders handled above (Hall and Tiles); tile
+        // art is 240px or smaller, so the cap never downscales it.
+        private static void ApplyPlatformSettings(TextureImporter ti)
+        {
+            string[] platforms = { "Android", "iPhone" };
+            for (int i = 0; i < platforms.Length; i++)
+            {
+                var ps = ti.GetPlatformTextureSettings(platforms[i]);
+                ps.overridden = true;
+                ps.maxTextureSize = 2048;
+                ps.format = TextureImporterFormat.ASTC_6x6;
+                ti.SetPlatformTextureSettings(ps);
+            }
         }
     }
 }

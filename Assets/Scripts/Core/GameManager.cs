@@ -27,6 +27,10 @@ namespace ChuanYue.App
         public int gangAnScore;
         // 杠赔付：替别人杠付出的番数（直杠由点杠者付，弯杠/暗杠由其余三家各付）。
         public int gangPaid;
+        // 胡牌收支（血战到底，胡牌时当场记账）：为他人胡牌付出的番数（累计）。
+        public int huPaid;
+        // 胡牌收到的番数（累计；点炮/抢杠收 1 份，自摸收 3 份）。
+        public int huWon;
         // 查叫/查花猪净得（番，正=收入，负=赔付），仅牌墙摸完时产生。
         public int chaJiaoDelta;
         public int huaZhuDelta;
@@ -53,6 +57,8 @@ namespace ChuanYue.App
         public int gangAn;
         public int gangScore;
         public int gangPaid;
+        public int huWon;
+        public int huPaid;
         public int chaJiao;
         public int huaZhu;
         public long beansDelta;
@@ -121,6 +127,7 @@ namespace ChuanYue.App
             _gangFlowerPending = false; _gangFlowerTile = -1;
             _awaitingRobGang = false; _robGangTile = -1; _robGangSeat = -1;
             _resolvingRobGang = false;
+            _statsRecorded = false;
             for (int i = 0; i < 4; i++) _lastDrawnTile[i] = -1;
             // 分控：读持久化计数（重启不丢失）。
             profile.LoadFenKong(fenKong);
@@ -150,7 +157,7 @@ namespace ChuanYue.App
             RebuildCounts(seats[0]);
             for (int s = 0; s < 4; s++) seats[s].SortHand();
             currentSeat = 0;
-            Log("开局：" + modeName + "，底分 " + BeansFormat.Format(BaseScore) + "，分控 Bias " + fenKong.Bias);
+            Log(Localization.Get("开局：") + Localization.Get(modeName) + Localization.Get("，底分 ") + BeansFormat.Format(BaseScore) + Localization.Get("，分控 Bias ") + fenKong.Bias);
             OnStateChanged?.Invoke();
         }
 
@@ -183,7 +190,7 @@ namespace ChuanYue.App
         public void SetMissingSuit(int suit)
         {
             seats[0].missingSuit = suit;
-            Log("你定缺：" + (suit == 0 ? "万" : suit == 1 ? "条" : "筒"));
+            Log(Localization.Get("你定缺：") + Localization.Get(suit == 0 ? "万" : suit == 1 ? "条" : "筒"));
             OnStateChanged?.Invoke();
         }
 
@@ -241,7 +248,7 @@ namespace ChuanYue.App
             foreach (int t in me.hand)
                 if (Tile.Suit(t) == me.missingSuit && Tile.Suit(tile) != me.missingSuit)
                 {
-                    Log("定缺的牌要先打出去");
+                    Log(Localization.Get("定缺的牌要先打出去"));
                     return false;
                 }
             return DoDiscard(0, tile);
@@ -256,7 +263,7 @@ namespace ChuanYue.App
             s.RemoveTile(tile);
             s.discards.Add(tile);
             lastDiscardTile = tile; lastDiscardSeat = seat;
-            Log(s.name + " 打出 " + Tile.Name(tile));
+            Log(Localization.Get(s.name) + Localization.Get(" 打出 ") + Tile.Name(tile));
             OnStateChanged?.Invoke();
             // Human claim window: pause so the human can Peng / Hu on this discard.
             if (seat != 0 && seats[0].state == SeatState.Playing && HumanCanClaim(lastDiscardTile))
@@ -332,7 +339,7 @@ namespace ChuanYue.App
             var s = seats[seat];
             s.RemoveTile(tile); s.RemoveTile(tile);
             s.peng.Add(tile);
-            Log(s.name + " 碰 " + Tile.Name(tile));
+            Log(Localization.Get(s.name) + Localization.Get(" 碰 ") + Tile.Name(tile));
             awaitingHumanClaim = false;
             currentSeat = seat;
             OnStateChanged?.Invoke();
@@ -355,7 +362,7 @@ namespace ChuanYue.App
                 _pendingGangSeat = gangSeat; _pendingGangTile = tile; _pendingGangKind = GangKind.WanGang;
                 _awaitingRobGang = true;
                 awaitingHumanClaim = true;
-                Log("有人弯杠 " + Tile.Name(tile) + "，你可以抢杠胡！");
+                Log(Localization.Get("有人弯杠 ") + Tile.Name(tile) + Localization.Get("，你可以抢杠胡！"));
                 OnStateChanged?.Invoke();
                 return true;
             }
@@ -369,7 +376,13 @@ namespace ChuanYue.App
                 if (Tile.Suit(tile) == s.missingSuit) continue;
                 if (MahjongRules.IsHu(AddTileCopy(s, tile)))
                 {
-                    Log(s.name + " 抢杠胡！");
+                    Log(Localization.Get(s.name) + Localization.Get(" 抢杠胡！"));
+                    // 累计统计：真人的弯杠被抢，杠已成立，照记一次（STATS_158 口径）；
+                    // DoGang 被拦截后不会走到成杠记账处，不会重复计。
+                    if (gangSeat == 0) profile.AddGang();
+                    // 抢杠胡的付款人是被抢杠者：DoHu 记账前先记下（与后端一致，
+                    // 否则 bot 抢杠胡时找不到付款人）。
+                    _robGangTile = tile; _robGangSeat = gangSeat;
                     DoHu(o, true, GangKind.None, tile, true);
                     return true;
                 }
@@ -398,6 +411,8 @@ namespace ChuanYue.App
                 for (int i = 0; i < 4; i++) s.RemoveTile(tile);
             }
             s.gang.Add(tile);
+            // 累计统计：只记真人真正成杠（直/弯/暗三路都经此处，一次成杠记一次）。
+            if (seat == 0) profile.AddGang();
             int score = MahjongRules.GangScore(kind);
             s.gangScore += score;
             if (kind == GangKind.ZhiGang) s.gangZhiScore += score;
@@ -408,7 +423,7 @@ namespace ChuanYue.App
             int[] pays = MahjongRules.GangPayments(kind, seat, discarder);
             for (int i = 0; i < 4; i++)
                 if (pays[i] > 0) seats[i].gangPaid += pays[i];
-            Log(s.name + " 杠 " + Tile.Name(tile) + "（刮风下雨 +" + score + " 番）");
+            Log(Localization.Get(s.name) + Localization.Get(" 杠 ") + Tile.Name(tile) + Localization.Get("（刮风下雨 +") + score + Localization.Get(" 番）"));
             tasks.Record("gang");
             OnGang?.Invoke(seat, kind);
             // 杠后补牌：记录补到的牌，用于杠上花判定。
@@ -456,7 +471,7 @@ namespace ChuanYue.App
                 _awaitingRobGang = false;
                 awaitingHumanClaim = false;
                 _pendingGangSeat = -1; _pendingGangTile = -1; _pendingGangKind = GangKind.None;
-                Log(me.name + " 抢杠胡！");
+                Log(Localization.Get(me.name) + Localization.Get(" 抢杠胡！"));
                 return DoHu(0, true, GangKind.None, rt, true);
             }
             int[] c = (int[])me.counts.Clone();
@@ -488,13 +503,46 @@ namespace ChuanYue.App
                 s.peng.ToArray(), s.gang.ToArray());
             s.isGangFlower = isGangFlower;
             s.isQiangGang = isQiangGang;
+            // 胡牌收支（血战到底）：点炮/抢杠胡由点炮者（被抢杠者）付赢家 huFan；
+            // 自摸胡由其余三家各付赢家 huFan，赢家共收 3 份；付出记 huPaid，收入记 huWon。
+            // 与后端 game.js 的 doHu 完全一致。
+            if (isQiangGang)
+            {
+                int payer = _robGangSeat;
+                if (payer >= 0 && payer < 4 && payer != seat)
+                {
+                    seats[payer].huPaid += s.huFan;
+                    s.huWon += s.huFan;
+                }
+            }
+            else if (selfDrawn)
+            {
+                for (int i = 0; i < 4; i++) if (i != seat) seats[i].huPaid += s.huFan;
+                s.huWon += s.huFan * 3;
+            }
+            else
+            {
+                int discarder = lastDiscardSeat;
+                if (discarder >= 0 && discarder < 4 && discarder != seat)
+                {
+                    seats[discarder].huPaid += s.huFan;
+                    s.huWon += s.huFan;
+                }
+            }
+            // 累计统计：只记真人胡牌（DoHu 每家一局最多走一次，胡后 state=Hu 不再参与）；
+            // 自摸另记，抢杠胡番型按自摸计但牌不是自己摸的，不记自摸。
+            if (seat == 0)
+            {
+                profile.AddHu();
+                if (selfDrawn && !isQiangGang) profile.AddZimo();
+            }
             _gangFlowerPending = false;
             _gangFlowerTile = -1;
             awaitingHumanClaim = false;
             _awaitingRobGang = false;
             huCount++;
-            string tag = isQiangGang ? "抢杠胡！" : isGangFlower ? "杠上花！" : "胡牌！";
-            Log(s.name + " " + tag + s.huFan + " 番（" + string.Join("、", s.fanTypes.ToArray()) + "）");
+            string tag = isQiangGang ? Localization.Get("抢杠胡！") : isGangFlower ? Localization.Get("杠上花！") : Localization.Get("胡牌！");
+            Log(Localization.Get(s.name) + " " + tag + s.huFan + Localization.Get(" 番（") + string.Join(Localization.Get("、"), s.fanTypes.ConvertAll(f => Localization.Get(f)).ToArray()) + Localization.Get("）"));
             tasks.Record("hu");
             OnHu?.Invoke(seat, s.huFan);
             OnStateChanged?.Invoke();
@@ -526,7 +574,7 @@ namespace ChuanYue.App
             if (gameOver || s.state != SeatState.Playing) yield break;
             if (MahjongRules.IsHu(s.counts)) { DoHu(seat, true, GangKind.None); yield break; }
             int discard = s.brain.ChooseDiscard(s.counts, s.missingSuit, s.hand,
-                AllDiscards(), OppPengTiles(seat));
+                AllDiscards(), OppPengTiles(seat), BuildSnapshot(), seat);
             DoDiscard(seat, discard);
         }
 
@@ -545,7 +593,7 @@ namespace ChuanYue.App
                 { DoGang(seat, GangKind.WanGang, t, false); yield break; }
             }
             int discard = s.brain.ChooseDiscard(s.counts, s.missingSuit, s.hand,
-                AllDiscards(), OppPengTiles(seat));
+                AllDiscards(), OppPengTiles(seat), BuildSnapshot(), seat);
             DoDiscard(seat, discard);
         }
 
@@ -565,6 +613,29 @@ namespace ChuanYue.App
                 list.AddRange(seats[i].peng);
             }
             return list;
+        }
+
+        /// <summary>
+        /// 按座位的公开信息快照：各家弃牌、副露组数（碰+杠）、手牌张数、是否已胡，
+        /// 加牌墙剩余张数。只取桌面公开信息，不读任何一家手牌内容，供 BotAI 在
+        /// 出牌决策时做威胁规避（明显听牌时优先打其现物）。
+        /// </summary>
+        private BotTableSnapshot BuildSnapshot()
+        {
+            var snap = new BotTableSnapshot();
+            snap.wallRemaining = wall != null ? wall.Length - wallPos : 0;
+            snap.seats = new BotSeatInfo[MaxPlayers];
+            for (int i = 0; i < MaxPlayers; i++)
+            {
+                var s = seats[i];
+                var info = new BotSeatInfo();
+                info.discards.AddRange(s.discards);
+                info.meldGroups = s.peng.Count + s.gang.Count;
+                info.handCount = s.hand.Count;
+                info.hasHu = s.state == SeatState.Hu;
+                snap.seats[i] = info;
+            }
+            return snap;
         }
 
         private void EndGame()
@@ -592,9 +663,9 @@ namespace ChuanYue.App
                     if (deltas[i].chaJiao != 0 || deltas[i].huaZhu != 0)
                     {
                         if (seats[i].huaZhuDelta != 0)
-                            Log(seats[i].name + " 花猪" + (seats[i].huaZhuDelta > 0 ? " +" : " ") + seats[i].huaZhuDelta + " 番");
+                            Log(Localization.Get(seats[i].name) + Localization.Get(" 花猪") + (seats[i].huaZhuDelta > 0 ? " +" : " ") + seats[i].huaZhuDelta + Localization.Get(" 番"));
                         if (seats[i].chaJiaoDelta != 0)
-                            Log(seats[i].name + " 查叫" + (seats[i].chaJiaoDelta > 0 ? " +" : " ") + seats[i].chaJiaoDelta + " 番");
+                            Log(Localization.Get(seats[i].name) + Localization.Get(" 查叫") + (seats[i].chaJiaoDelta > 0 ? " +" : " ") + seats[i].chaJiaoDelta + Localization.Get(" 番"));
                     }
                 }
                 // 查叫/查花猪触发任务事件（任意一家发生赔付即记一次）。
@@ -612,14 +683,14 @@ namespace ChuanYue.App
                     }
                 _lastMaxFan = maxFan;
             }
-            // 每家净豆子：杠分 - 杠赔付 + 胡番 + 查叫/查花猪。
+            // 每家净豆子：零和——杠（得分-赔付）+ 胡（收入-付出）+ 查叫/查花猪，
+            // 四家之和为 0（破产保护触发时 0 号按补助改写，与后端一致）。
             bool bankrupt = false;
             long relief = 0;
             for (int i = 0; i < 4; i++)
             {
                 var s = seats[i];
-                s.netBeans = (long)(s.gangScore - s.gangPaid) * BaseScore
-                    + (s.state == SeatState.Hu ? (long)s.huFan * BaseScore : 0)
+                s.netBeans = (long)(s.gangScore - s.gangPaid + s.huWon - s.huPaid) * BaseScore
                     + (long)(s.chaJiaoDelta + s.huaZhuDelta) * BaseScore;
             }
             long oldBeans = profile.Beans;
@@ -632,7 +703,7 @@ namespace ChuanYue.App
                 relief = FenKong.ReliefBeans(_rng, false);
                 profile.SetBeans(relief);
                 seats[0].netBeans = relief - oldBeans;   // 结算面板显示实际豆子变化
-                Log("破产保护触发：补助 " + BeansFormat.Format(relief) + " 豆");
+                Log(Localization.Get("破产保护触发：补助 ") + BeansFormat.Format(relief) + Localization.Get(" 豆"));
                 tasks.Record("bankrupt");
             }
             else
@@ -645,15 +716,24 @@ namespace ChuanYue.App
             fenKong.RecordResult(seats[0].state == SeatState.Hu, humanNet);
             // 分控：写持久化计数（重启不丢失）。
             profile.SaveFenKong(fenKong);
+            // 累计统计：一局只记一次本局净赢豆（_statsRecorded 防 EndGame 重入重复累加，
+            // NewGame 时清零）；传破产补助改写后的实际豆子变化，RecordGameWin 对净输/零无副作用。
+            if (!_statsRecorded)
+            {
+                _statsRecorded = true;
+                profile.RecordGameWin(seats[0].netBeans);
+            }
             _bankruptProtected = bankrupt;
             _reliefGranted = relief;
-            Log("对局结束，本局收益 " + BeansFormat.Format(humanNet) + " 豆");
+            Log(Localization.Get("对局结束，本局收益 ") + BeansFormat.Format(humanNet) + Localization.Get(" 豆"));
             OnStateChanged?.Invoke();
         }
 
         private int _lastMaxFan = 1;
         private bool _bankruptProtected;
         private long _reliefGranted;
+        // 累计统计防重复：本局 RecordGameWin 是否已记（NewGame 清零，EndGame 置位）。
+        private bool _statsRecorded;
 
         /// <summary>结构化结算数据（供结算面板分项列出）。</summary>
         public SettlementResult GetSettlement()
@@ -677,6 +757,8 @@ namespace ChuanYue.App
                     gangAn = s.gangAnScore,
                     gangScore = s.gangScore,
                     gangPaid = s.gangPaid,
+                    huWon = s.huWon,
+                    huPaid = s.huPaid,
                     chaJiao = s.chaJiaoDelta,
                     huaZhu = s.huaZhuDelta,
                     beansDelta = s.netBeans,
@@ -696,21 +778,23 @@ namespace ChuanYue.App
             {
                 var s = r.seats[i];
                 var parts = new List<string>();
-                parts.Add(s.name + "：" + (s.isHu
-                    ? "胡 " + s.huFan + " 番" + (s.fanTypes.Count > 0 ? "（" + string.Join("、", s.fanTypes.ToArray()) + "）" : "")
-                    : "未胡"));
-                if (s.isGangFlower) parts.Add("杠上花");
-                if (s.isQiangGang) parts.Add("抢杠胡");
+                parts.Add(Localization.Get(s.name) + Localization.Get("：") + (s.isHu
+                    ? Localization.Get("胡 ") + s.huFan + Localization.Get(" 番") + (s.fanTypes.Count > 0 ? Localization.Get("（") + string.Join(Localization.Get("、"), s.fanTypes.ConvertAll(f => Localization.Get(f)).ToArray()) + Localization.Get("）") : "")
+                    : Localization.Get("未胡")));
+                if (s.isGangFlower) parts.Add(Localization.Get("杠上花"));
+                if (s.isQiangGang) parts.Add(Localization.Get("抢杠胡"));
                 if (s.gangScore > 0)
-                    parts.Add("杠 " + s.gangScore + " 番（直" + s.gangZhi + "/弯" + s.gangWan + "/暗" + s.gangAn + ")");
-                if (s.gangPaid > 0) parts.Add("杠赔付 -" + s.gangPaid + " 番");
-                if (s.chaJiao != 0) parts.Add("查叫 " + (s.chaJiao > 0 ? "+" : "") + s.chaJiao + " 番");
-                if (s.huaZhu != 0) parts.Add("查花猪 " + (s.huaZhu > 0 ? "+" : "") + s.huaZhu + " 番");
+                    parts.Add(Localization.Get("杠 ") + s.gangScore + Localization.Get(" 番（直") + s.gangZhi + Localization.Get("/弯") + s.gangWan + Localization.Get("/暗") + s.gangAn + ")");
+                if (s.gangPaid > 0) parts.Add(Localization.Get("杠赔付 -") + s.gangPaid + Localization.Get(" 番"));
+                if (s.huWon > 0) parts.Add(Localization.Get("胡牌收入 +") + s.huWon + Localization.Get(" 番"));
+                if (s.huPaid > 0) parts.Add(Localization.Get("胡牌赔付 -") + s.huPaid + Localization.Get(" 番"));
+                if (s.chaJiao != 0) parts.Add(Localization.Get("查叫 ") + (s.chaJiao > 0 ? "+" : "") + s.chaJiao + Localization.Get(" 番"));
+                if (s.huaZhu != 0) parts.Add(Localization.Get("查花猪 ") + (s.huaZhu > 0 ? "+" : "") + s.huaZhu + Localization.Get(" 番"));
                 string delta = s.beansDelta >= 0 ? "+" + BeansFormat.Format(s.beansDelta) : BeansFormat.Format(s.beansDelta);
-                parts.Add(delta + " 豆");
-                lines.Add(string.Join("，", parts.ToArray()));
+                parts.Add(delta + Localization.Get(" 豆"));
+                lines.Add(string.Join(Localization.Get("，"), parts.ToArray()));
             }
-            if (r.bankruptProtected) lines.Add("破产补助：+" + BeansFormat.Format(r.reliefBeans) + " 豆");
+            if (r.bankruptProtected) lines.Add(Localization.Get("破产补助：+") + BeansFormat.Format(r.reliefBeans) + Localization.Get(" 豆"));
             return string.Join("\n", lines.ToArray());
         }
     }

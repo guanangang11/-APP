@@ -333,6 +333,163 @@ namespace ChuanYue.App
         {
             Get("/api/rankings?by=" + (by == "wins" ? "wins" : "beans"), (ok, json) => cb(ok, json));
         }
+
+        // ---------- 任务 / 邮件 / 排行（强类型版） ----------
+        // 上面同名的原始字符串版保持不动；下面是解析成 DTO 的版本，
+        // DTO 定义在本文件 ApiClient 类之后（ServerDtos.cs 本轮冻结，未改）。
+        // 路由与字段逐一对应 server/src/http.js + db.js，见 hidden_files/APICLIENT58.md。
+
+        /// <summary>任务列表：GET /api/tasks → { ok, tasks:[{ id, title, desc,
+        /// target, rewardBeans, progress, claimed }] }。claimed 是布尔。</summary>
+        public static void GetTaskList(Action<bool, TaskListDto> cb)
+        {
+            Get("/api/tasks", (ok, json) =>
+            {
+                if (!ok) { cb(false, null); return; }
+                var d = JsonUtility.FromJson<TaskListDto>(json);
+                cb(d != null && d.ok, d);
+            });
+        }
+
+        /// <summary>领取任务奖励：POST /api/tasks/claim { taskId } →
+        /// { ok, rewardBeans, beans }。失败 error：task_not_found(404) /
+        /// task_not_done(400) / already_claimed(409)，细节走原始字符串版 ClaimTask。</summary>
+        public static void ClaimTaskReward(string taskId, Action<bool, TaskClaimDto> cb)
+        {
+            string body = "{\"taskId\":\"" + Esc(taskId) + "\"}";
+            Post("/api/tasks/claim", body, (ok, json) =>
+            {
+                if (!ok) { cb(false, null); return; }
+                var d = JsonUtility.FromJson<TaskClaimDto>(json);
+                cb(d != null && d.ok, d);
+            });
+        }
+
+        /// <summary>邮件列表：GET /api/mail → { ok, mails:[...] }。
+        /// mails 是 db.js 的原始行（snake_case）：id / user_id / title / body /
+        /// reward_beans / is_read(0/1) / claimed(0/1) / created_at。</summary>
+        public static void GetMailList(Action<bool, MailListDto> cb)
+        {
+            Get("/api/mail", (ok, json) =>
+            {
+                if (!ok) { cb(false, null); return; }
+                var d = JsonUtility.FromJson<MailListDto>(json);
+                cb(d != null && d.ok, d);
+            });
+        }
+
+        /// <summary>领取邮件附件：POST /api/mail/claim { mailId } →
+        /// { ok, rewardBeans, beans }。mailId 是 mails 表的整数主键，
+        /// 这里按数字发（与后端 INTEGER 主键比较精确对应）；
+        /// 失败 error：mail_not_found_or_claimed(404)。</summary>
+        public static void ClaimMailReward(long mailId, Action<bool, MailClaimDto> cb)
+        {
+            string body = "{\"mailId\":" + mailId + "}";
+            Post("/api/mail/claim", body, (ok, json) =>
+            {
+                if (!ok) { cb(false, null); return; }
+                var d = JsonUtility.FromJson<MailClaimDto>(json);
+                cb(d != null && d.ok, d);
+            });
+        }
+
+        /// <summary>排行榜：GET /api/rankings?by=beans|wins（其余值按 beans）→
+        /// { ok, by, rankings:[{ rank, id, nickname, beans, diamonds, level,
+        /// games, wins }] }，服务端最多 50 条。注意行里的用户 id 字段名是 id。</summary>
+        public static void GetRankingList(string by, Action<bool, RankingsDto> cb)
+        {
+            Get("/api/rankings?by=" + (by == "wins" ? "wins" : "beans"), (ok, json) =>
+            {
+                if (!ok) { cb(false, null); return; }
+                var d = JsonUtility.FromJson<RankingsDto>(json);
+                cb(d != null && d.ok, d);
+            });
+        }
+    }
+
+    // ---------- 任务 / 邮件 / 排行 DTO ----------
+    // 本轮 ServerDtos.cs 冻结不改，这三组的 DTO 就近定义在本文件；
+    // 字段名与服务端 JSON 逐字一致（JsonUtility 按字段名匹配、区分大小写）。
+
+    [Serializable]
+    public class TaskItemDto
+    {
+        public string id;          // "play1" / "hu1" ...（db.js TASK_DEFS）
+        public string title;
+        public string desc;
+        public int target;
+        public long rewardBeans;
+        public int progress;
+        public bool claimed;       // 服务端 getTasks 已转成布尔
+    }
+
+    [Serializable]
+    public class TaskListDto
+    {
+        public bool ok;
+        public TaskItemDto[] tasks;
+        public string error;
+    }
+
+    [Serializable]
+    public class TaskClaimDto
+    {
+        public bool ok;
+        public long rewardBeans;
+        public long beans;         // 领取后的豆子余额
+        public string error;
+    }
+
+    [Serializable]
+    public class MailItemDto
+    {
+        public long id;            // mails 表 INTEGER 主键
+        public string user_id;
+        public string title;
+        public string body;
+        public long reward_beans;
+        public int is_read;        // 0/1（服务端原始行，不是布尔）
+        public int claimed;        // 0/1（服务端原始行，不是布尔）
+        public string created_at;
+    }
+
+    [Serializable]
+    public class MailListDto
+    {
+        public bool ok;
+        public MailItemDto[] mails;
+        public string error;
+    }
+
+    [Serializable]
+    public class MailClaimDto
+    {
+        public bool ok;
+        public long rewardBeans;   // 注意：领取响应是 camelCase，与列表的 snake_case 不同
+        public long beans;
+        public string error;
+    }
+
+    [Serializable]
+    public class RankingRowDto
+    {
+        public int rank;           // http.js 按名次补的 1 起序号
+        public string id;          // 用户 UUID（字段名就是 id，不是 userId）
+        public string nickname;
+        public long beans;
+        public int diamonds;
+        public int level;
+        public int games;
+        public int wins;
+    }
+
+    [Serializable]
+    public class RankingsDto
+    {
+        public bool ok;
+        public string by;          // "beans" / "wins"
+        public RankingRowDto[] rankings;
+        public string error;
     }
 
     public enum ConnectionState { Disconnected, Connecting, Connected, Reconnecting }
@@ -340,6 +497,15 @@ namespace ChuanYue.App
     /// <summary>WebSocket 客户端（System.Net.WebSockets.ClientWebSocket，Unity 内置，
     /// 不引新包；WebGL 不支持 ClientWebSocket，本游戏面向 iOS/Android，无影响）。
     /// 职责：连接、断线重连（指数退避，最多 5 次）、心跳、消息收发。
+    /// 心跳依据后端 server/src/ws.js 的实际协议：服务端支持应用层 ping
+    ///（收到 {type:'ping'} 回 {type:'pong'}），客户端每 20 秒发一次；
+    /// 判活看“最后一次收到任何消息”的时间（pong 或 state/log 等业务消息都算），
+    /// 60 秒无任何消息视为掉线；协议层 KeepAliveInterval 20 秒作双保险。
+    /// 断线恢复快照：协议里没有客户端→服务端的“请求快照”消息类型（ws.js 对
+    /// 未知 type 回 unknown_type，不能自创）；恢复走服务端推送——重连 auth 带上
+    /// roomId 后，服务端接回房间并依次发 authed、joined{resumed:true}，随即
+    /// emitState() 推完整 state 快照，ServerGame 的通用 state 处理会直接应用。
+    /// 收到 resumed 的 joined 时本类触发 OnRoomResumed 供上层感知。
     /// 所有 Unity 回调（OnMessage / OnConnectionChanged / OnError）都在主线程触发：
     /// 收到的消息先进 ConcurrentQueue，在 Update() 里排空分发，绝不在后台线程碰 Unity API。
     /// 鉴权由上层在连接成功后发 {type:'auth'}；收到 'authed' 后 IsAuthed=true。</summary>
@@ -372,6 +538,11 @@ namespace ChuanYue.App
         /// <summary>鉴权成功时触发（收到服务端 'authed'）。连接回调只在鉴权成功后才报成功，
         /// 避免“socket 通了但 auth 还没回”这个竞态导致上层误判未在线。</summary>
         public event Action OnAuthed;
+        /// <summary>断线重连接回原房间时触发（收到服务端 joined 且 resumed=true）。
+        /// 服务端紧接着会 emitState() 推一份完整 state 快照（server/src/ws.js 的
+        /// auth 恢复分支），ServerGame 已通过通用 state 处理应用它；本事件只供
+        /// 上层（如牌桌 UI）感知“刚发生过一次断线恢复”做提示/刷新。</summary>
+        public event Action OnRoomResumed;
 
         private ClientWebSocket _ws;
         private CancellationTokenSource _cts;
@@ -380,7 +551,8 @@ namespace ChuanYue.App
         private int _reconnectAttempts;
         private const int MaxReconnectAttempts = 5;
         private float _lastPingTime;
-        private float _lastPongTime;
+        // 判活时间戳：最后一次收到任何服务端消息（pong 或业务消息）的时间。
+        private float _lastProofOfLifeTime;
         private bool _reconnectScheduled;
 
         void Update()
@@ -388,7 +560,8 @@ namespace ChuanYue.App
             // 排空收到的消息（主线程分发）。
             string msg;
             while (_inbox.TryDequeue(out msg)) Dispatch(msg);
-            // 心跳：每 20 秒 ping 一次；60 秒无 pong 视为掉线，重连。
+            // 心跳：每 20 秒发一次应用层 ping（服务端 ws.js 收到 ping 回 pong）；
+            // 60 秒没收到任何消息（pong 或业务消息）视为掉线，关 socket 重连。
             if (IsConnected)
             {
                 if (Time.time - _lastPingTime >= 20f)
@@ -396,9 +569,9 @@ namespace ChuanYue.App
                     _lastPingTime = Time.time;
                     SendRaw("{\"type\":\"ping\"}");
                 }
-                if (Time.time - _lastPongTime > 60f && _lastPongTime > 0f)
+                if (Time.time - _lastProofOfLifeTime > 60f && _lastProofOfLifeTime > 0f)
                 {
-                    Debug.LogWarning("[Net] 心跳超时，重连");
+                    Debug.LogWarning("[Net] 心跳超时（60 秒无任何消息），重连");
                     CloseSocket();
                     ScheduleReconnect();
                 }
@@ -473,6 +646,9 @@ namespace ChuanYue.App
             catch (Exception e) { Debug.LogWarning("[Net] 发送失败：" + e.Message); }
         }
 
+        /// <summary>发鉴权。带 RoomId 时服务端走断线恢复分支：接回原房间，
+        /// 回 authed + joined{resumed:true} 并立即推完整 state 快照
+        ///（server/src/ws.js、game.js 的 emitState）。</summary>
         public void SendAuth()
         {
             string token = ServerConfig.Token;
@@ -550,7 +726,7 @@ namespace ChuanYue.App
             _ws = ws;
             _reconnectAttempts = 0;
             _lastPingTime = Time.time;
-            _lastPongTime = Time.time;
+            _lastProofOfLifeTime = Time.time;
             SetState(ConnectionState.Connected);
             SendAuth();
             _ = ReceiveLoopAsync();
@@ -653,6 +829,9 @@ namespace ChuanYue.App
             {
                 var head = JsonUtility.FromJson<MsgTypeDto>(json);
                 if (head == null || string.IsNullOrEmpty(head.type)) return;
+                // 判活：收到任何一条能解析出 type 的消息都说明连接还活着
+                //（半开死连接的表现是什么都收不到，业务消息和 pong 等效）。
+                _lastProofOfLifeTime = Time.time;
                 switch (head.type)
                 {
                     case "authed":
@@ -670,11 +849,17 @@ namespace ChuanYue.App
                         {
                             var j = JsonUtility.FromJson<JoinedDto>(json);
                             if (j != null && !string.IsNullOrEmpty(j.roomId)) RoomId = j.roomId;
+                            // 断线恢复：服务端随即会推完整 state 快照（emitState）。
+                            if (j != null && j.resumed)
+                            {
+                                Debug.Log("[Net] 已接回原房间，等待服务端状态快照");
+                                try { OnRoomResumed?.Invoke(); } catch { }
+                            }
                         }
                         catch { }
                         break;
                     case "pong":
-                        _lastPongTime = Time.time;
+                        // 判活时间戳已在 switch 前统一刷新，这里无需再处理。
                         break;
                 }
             }

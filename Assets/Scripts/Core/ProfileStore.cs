@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 
 namespace ChuanYue.App
@@ -24,6 +25,19 @@ namespace ChuanYue.App
 
         // 豆子基线键名（分控 v2：首次进游戏的豆子数，之后固定不变）。
         public const string BeansBaselineKey = "cy_beans_baseline";
+
+        // 累计统计键名（成就系统铺路，2026-12-06）：只增不改，跨局累计，重启不丢失。
+        // 计数类用 int 存；金额类（赢豆/充值分/单局最大赢豆）用 long 字符串存（见 GetLong/SetLong）。
+        public const string StatTotalHuKey = "cy_stat_hu";                    // 总胡牌数
+        public const string StatTotalGangKey = "cy_stat_gang";                // 总杠数（直/弯/暗杠都算）
+        public const string StatTotalZimoKey = "cy_stat_zimo";                // 总自摸数
+        public const string StatTotalBeansEarnedKey = "cy_stat_beans_earned"; // 累计赢豆（只加正收益，long）
+        public const string StatTotalCheckinKey = "cy_stat_checkin_days";     // 总签到天数
+        public const string StatTotalAdsKey = "cy_stat_ads";                  // 累计看广告数（成功领奖才计）
+        public const string StatTotalSharesKey = "cy_stat_shares";            // 累计分享数
+        public const string StatTotalRechargeCentsKey = "cy_stat_recharge_cents"; // 累计充值额（美分，long）
+        public const string RegisterDateKey = "cy_register_date";             // 注册日期 yyyy-MM-dd，首次写入后固定
+        public const string StatMaxGameWinKey = "cy_stat_max_game_win";       // 单局最大赢豆（long）
 
         /// <summary>起始豆子：1 亿（原版量级，×10000 放大前是 10000）。</summary>
         public const long DefaultBeans = 100000000L;
@@ -123,6 +137,95 @@ namespace ChuanYue.App
             PlayerPrefs.SetInt(FenKongWinsKey, fk.ConsecutiveWins);
             PlayerPrefs.SetInt(FenKongLossesKey, fk.ConsecutiveLosses);
             PlayerPrefs.Save();
+        }
+
+        // ===== 累计统计（成就系统数据源，2026-12-06）=====
+        // 本节只做存储层：各业务点在事件发生时调 Add*/Record* 累加，
+        // 成就判定读 Get*/属性。本节不被任何现有逻辑调用，接入点清单见 STATS_158 记录。
+
+        private static int GetStatInt(string key) { return PlayerPrefs.GetInt(key, 0); }
+
+        private static void AddStatInt(string key, int n)
+        {
+            if (n == 0) return;
+            PlayerPrefs.SetInt(key, Math.Max(0, GetStatInt(key) + n));
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>总胡牌数（点炮胡+自摸都算，自摸另在 TotalZimo 里再计一次）。</summary>
+        public int TotalHu { get { return GetStatInt(StatTotalHuKey); } }
+        public void AddHu(int n = 1) { AddStatInt(StatTotalHuKey, n); }
+
+        /// <summary>总杠数（直杠/弯杠/暗杠都算，被抢杠的弯杠也已成杠，照计）。</summary>
+        public int TotalGang { get { return GetStatInt(StatTotalGangKey); } }
+        public void AddGang(int n = 1) { AddStatInt(StatTotalGangKey, n); }
+
+        /// <summary>总自摸数。</summary>
+        public int TotalZimo { get { return GetStatInt(StatTotalZimoKey); } }
+        public void AddZimo(int n = 1) { AddStatInt(StatTotalZimoKey, n); }
+
+        /// <summary>累计赢豆：只累加正收益（结算净赢、任务/邮件/广告等到账不算，
+        /// 口径＝对局结算里赢到的豆子）。用当前余额代替会白送（起始豆就是 1 亿），所以单独记。</summary>
+        public long TotalBeansEarned { get { return GetLong(StatTotalBeansEarnedKey, 0L); } }
+        public void AddBeansEarned(long n) { if (n > 0) SetLong(StatTotalBeansEarnedKey, TotalBeansEarned + n); }
+
+        /// <summary>总签到天数（每次成功签到 +1，补签也算）。</summary>
+        public int TotalCheckinDays { get { return GetStatInt(StatTotalCheckinKey); } }
+        public void AddCheckinDay(int n = 1) { AddStatInt(StatTotalCheckinKey, n); }
+
+        /// <summary>累计看广告数：只计成功领奖的次数（与 AdManager 的每日计数 cy_ad_count_* 分开，
+        /// 那个按天清零，这个终身累计）。</summary>
+        public int TotalAdsWatched { get { return GetStatInt(StatTotalAdsKey); } }
+        public void AddAdsWatched(int n = 1) { AddStatInt(StatTotalAdsKey, n); }
+
+        /// <summary>累计分享数（每次成功调起/完成分享 +1，口径由接入点定）。</summary>
+        public int TotalShares { get { return GetStatInt(StatTotalSharesKey); } }
+        public void AddShares(int n = 1) { AddStatInt(StatTotalSharesKey, n); }
+
+        /// <summary>累计充值额（美分，long）：只计验单成功真正到账的订单金额。</summary>
+        public long TotalRechargeCents { get { return GetLong(StatTotalRechargeCentsKey, 0L); } }
+        public void AddRechargeCents(long cents) { if (cents > 0) SetLong(StatTotalRechargeCentsKey, TotalRechargeCents + cents); }
+
+        /// <summary>注册日期（本地日期 yyyy-MM-dd）：首次读取时以今天写入，之后固定不变，
+        /// 与 BeansBaseline 同样的懒初始化口径。老玩家升级后首次读取的那天即为注册日。</summary>
+        public string RegisterDate
+        {
+            get
+            {
+                string s = PlayerPrefs.GetString(RegisterDateKey, "");
+                if (string.IsNullOrEmpty(s))
+                {
+                    s = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    PlayerPrefs.SetString(RegisterDateKey, s);
+                    PlayerPrefs.Save();
+                }
+                return s;
+            }
+        }
+
+        /// <summary>账号年龄（天）：今天减注册日期，自然日口径；解析失败或日期在未来时返回 0。</summary>
+        public int AccountAgeDays
+        {
+            get
+            {
+                DateTime d;
+                if (!DateTime.TryParseExact(RegisterDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
+                    return 0;
+                int days = (DateTime.Now.Date - d.Date).Days;
+                return Math.Max(0, days);
+            }
+        }
+
+        /// <summary>单局最大赢豆：一局结算里真人玩家的最大净赢（long）。</summary>
+        public long MaxSingleGameWinBeans { get { return GetLong(StatMaxGameWinKey, 0L); } }
+
+        /// <summary>记录一局的赢豆：正数才参与——累计赢豆 += 本局赢豆，
+        /// 且本局赢豆超过历史最大时刷新单局最大赢豆。一局只调一次（结算时）。</summary>
+        public void RecordGameWin(long beans)
+        {
+            if (beans <= 0) return;
+            AddBeansEarned(beans);
+            if (beans > MaxSingleGameWinBeans) SetLong(StatMaxGameWinKey, beans);
         }
     }
 

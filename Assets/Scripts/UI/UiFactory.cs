@@ -97,19 +97,33 @@ namespace ChuanYue.App
         }
     }
 
-    /// <summary>Button glow sweep (own effect, replaces the original's glow).</summary>
+    /// <summary>Button glow sweep (own effect, replaces the original's glow).
+    /// The pulse value is quantised to 0.01 steps and every button reads the
+    /// same shared clock (Time.time), so all buttons change colour on the same
+    /// frames and only when the step actually changes. Writing Image.color
+    /// every frame would dirty every button's Canvas every frame and force a
+    /// full canvas vertex rebuild 60 times a second; quantised, most frames
+    /// write nothing at all. Pulse range (0.92 +/- 0.08) and speed are
+    /// unchanged, so the breathing look is the same.</summary>
     public class ButtonGlow : MonoBehaviour
     {
         public Color baseColor = Color.white;
+        private const float Step = 0.01f;
         private Image _img;
-        private float _t;
+        private Color _applied;
+        private bool _hasApplied;
+
         void Awake() { _img = GetComponent<Image>(); }
         void Update()
         {
             if (_img == null) return;
-            _t += Time.deltaTime;
-            float pulse = 0.92f + 0.08f * Mathf.Sin(_t * 2.0f);
-            _img.color = baseColor * pulse;
+            float pulse = 0.92f + 0.08f * Mathf.Sin(Time.time * 2.0f);
+            pulse = Mathf.Round(pulse / Step) * Step;
+            Color c = baseColor * pulse;
+            if (_hasApplied && c == _applied) return;
+            _img.color = c;
+            _applied = c;
+            _hasApplied = true;
         }
     }
 }
