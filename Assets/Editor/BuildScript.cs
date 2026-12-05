@@ -94,6 +94,7 @@ public static class BuildScript
     // 五个密度都用同一对 432 源图，Unity 构建时缩放。
     static void SetAndroidAdaptiveIcons()
     {
+#if UNITY_ANDROID
         var background = LoadIcon("adaptive_background_432.png");
         var foreground = LoadIcon("adaptive_foreground_432.png");
         if (background == null || foreground == null)
@@ -111,12 +112,16 @@ public static class BuildScript
             icons[i].SetTextures(new[] { background, foreground });
         PlayerSettings.SetPlatformIcons(BuildTargetGroup.Android, AndroidPlatformIconKind.Adaptive, icons);
         Debug.Log($"[BuildScript] 图标已设置 Android/Adaptive：{icons.Length} 个槽位，背景 {background.name} / 前景 {foreground.name}");
+#else
+        Debug.Log("[BuildScript] 非 Android 构建，跳过 Adaptive 图标设置");
+#endif
     }
 
     // 安卓圆形图标：同样走 PlatformIcon API（AndroidPlatformIconKind.Round），
     // 单层纹理，按槽位宽度挑圆角版文件。
     static void SetAndroidRoundIcons()
     {
+#if UNITY_ANDROID
         var icons = PlayerSettings.GetPlatformIcons(BuildTargetGroup.Android, AndroidPlatformIconKind.Round);
         if (icons == null || icons.Length == 0)
         {
@@ -127,6 +132,9 @@ public static class BuildScript
             icons[i].SetTexture(PickIcon(icons[i].width, true));
         PlayerSettings.SetPlatformIcons(BuildTargetGroup.Android, AndroidPlatformIconKind.Round, icons);
         Debug.Log($"[BuildScript] 图标已设置 Android/Round：{icons.Length} 个槽位");
+#else
+        Debug.Log("[BuildScript] 非 Android 构建，跳过 Round 图标设置");
+#endif
     }
 
     static void ApplyIcons()
