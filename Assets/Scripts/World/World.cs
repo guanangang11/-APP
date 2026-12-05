@@ -9,7 +9,7 @@ namespace ChuanYue.App
     {
         void Start()
         {
-            AudioManager.PlayBgmLobby();
+            BackgroundPrefs.PlaySceneBgm();
             Camera.main.backgroundColor = Palette.SkyLight;
             Camera.main.clearFlags = CameraClearFlags.SolidColor;
             BuildFloor();
@@ -20,6 +20,7 @@ namespace ChuanYue.App
             var character = new GameObject("LobbyCharacter");
             character.transform.position = new Vector3(0, 0, -1.5f);
             character.AddComponent<LobbyCharacter>();
+            BuildHallCharacters();
             var light = new GameObject("Sun").AddComponent<Light>();
             light.type = LightType.Directional;
             light.color = new Color(1f, 0.95f, 0.8f);
@@ -53,16 +54,37 @@ namespace ChuanYue.App
             // Own painted sky + misty mountains on a backdrop quad at the far
             // end of the lobby (camera looks from z=-9 toward +z). Unlit so it
             // stays bright; its pale base blends into the marble floor.
-            var sky = HallArt.HallSky;
-            if (sky == null) return;
+            // Round-3 panorama first (selected in settings, cy_lobby_bg),
+            // falling back to the original HallSky when the file is missing.
+            // The panorama is square 2048x2048 on a 60x28 quad, so it
+            // stretches horizontally; for a painted sky backdrop that is fine.
+            Texture2D skyTex = null;
+            var pano = BackgroundArt.LobbyPanorama(BackgroundPrefs.LobbyBgIndex);
+            if (pano != null) skyTex = pano.texture;
+            else skyTex = HallArt.HallSky;
+            if (skyTex == null) return;
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             quad.name = "SkyBackdrop";
             quad.transform.position = new Vector3(0, 10, 14);
             quad.transform.rotation = Quaternion.Euler(0, 180, 0);
             quad.transform.localScale = new Vector3(60, 28, 1);
             var mat = new Material(Shader.Find("Unlit/Texture"));
-            mat.mainTexture = sky;
+            mat.mainTexture = skyTex;
             quad.GetComponent<Renderer>().material = mat;
+        }
+
+        /// <summary>Three bot character models flanking the lobby
+        /// character, facing the camera (models face +z; the camera looks
+        /// from -z, so rotate 180). None of them blocks the centre view.
+        /// A missing model file skips that character silently.</summary>
+        void BuildHallCharacters()
+        {
+            CharacterSpawner.Spawn(CharacterArt.ChuanmeiziModel, CharacterArt.ChuanmeiziAlbedo, CharacterArt.ChuanmeiziFace,
+                new Vector3(-4.5f, 0, 0.5f), 180f);
+            CharacterSpawner.Spawn(CharacterArt.LaochakeModel, CharacterArt.LaochakeAlbedo, CharacterArt.LaochakeFace,
+                new Vector3(4.5f, 0, 0.5f), 180f);
+            CharacterSpawner.Spawn(CharacterArt.YaojigeModel, CharacterArt.YaojigeAlbedo, CharacterArt.YaojigeFace,
+                new Vector3(-7.5f, 0, 2f), 180f);
         }
 
         void BuildGinkgo(float x, float y, float z)
@@ -178,13 +200,18 @@ namespace ChuanYue.App
     {
         void Start()
         {
-            AudioManager.PlayBgmTable();
+            BackgroundPrefs.PlaySceneBgm();
             var felt = new Material(Shader.Find("Standard"));
             felt.color = Palette.TableFelt;
             felt.SetFloat("_Glossiness", 0.15f);
             // Own velvet texture when available; a missing texture keeps
             // the solid felt colour (never breaks the build).
-            var feltTex = TableArt.FeltGreen;
+            // Round-3 table cloth first (selected in settings,
+            // cy_table_cloth), falling back to the original felt texture.
+            Texture2D feltTex = null;
+            var cloth = BackgroundArt.TableCloth(BackgroundPrefs.TableClothIndex);
+            if (cloth != null) feltTex = cloth.texture;
+            else feltTex = TableArt.FeltGreen;
             if (feltTex != null)
             {
                 felt.mainTexture = feltTex;
@@ -243,6 +270,52 @@ namespace ChuanYue.App
             light.type = LightType.Directional;
             light.intensity = 1.0f;
             light.transform.rotation = Quaternion.Euler(55, 0, 0);
+            BuildTableCharacters();
+        }
+
+        /// <summary>Three bot character models behind the table edges,
+        /// facing the table centre. Seat 1 (下家/川妹子) right, seat 2
+        /// (对家/老茶客) far, seat 3 (上家/幺鸡哥) left; the human seat
+        /// (near side) has no model. Models face +z, so rotate each to
+        /// face the centre. A missing model file skips that seat silently.</summary>
+        void BuildTableCharacters()
+        {
+            CharacterSpawner.Spawn(CharacterArt.ChuanmeiziModel, CharacterArt.ChuanmeiziAlbedo, CharacterArt.ChuanmeiziFace,
+                new Vector3(4.8f, 0, 0), -90f);
+            CharacterSpawner.Spawn(CharacterArt.LaochakeModel, CharacterArt.LaochakeAlbedo, CharacterArt.LaochakeFace,
+                new Vector3(0, 0, -4.8f), 0f);
+            CharacterSpawner.Spawn(CharacterArt.YaojigeModel, CharacterArt.YaojigeAlbedo, CharacterArt.YaojigeFace,
+                new Vector3(-4.8f, 0, 0), 90f);
+        }
+    }
+
+    /// <summary>Instantiates a bot character model with its textures.
+    /// The .mtl references textures by bare filename, but Unity's importer
+    /// only looks next to the .obj, so the albedo / face textures may be
+    /// unassigned at import; they are assigned here at runtime by material
+    /// name (face -> face texture, everything else -> albedo). A null
+    /// prefab skips silently; a null texture leaves that material as
+    /// imported. Renderer.material gives instance copies, so the shared
+    /// imported materials are never modified.</summary>
+    public static class CharacterSpawner
+    {
+        public static GameObject Spawn(GameObject prefab, Texture2D albedo, Texture2D face, Vector3 pos, float rotY)
+        {
+            if (prefab == null) return null;
+            var go = Object.Instantiate(prefab, pos, Quaternion.Euler(0, rotY, 0));
+            go.name = prefab.name;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                var mats = r.materials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var mat = mats[i];
+                    if (mat == null) continue;
+                    if (mat.name.StartsWith("face") && face != null) mat.mainTexture = face;
+                    else if (albedo != null) mat.mainTexture = albedo;
+                }
+            }
+            return go;
         }
     }
 

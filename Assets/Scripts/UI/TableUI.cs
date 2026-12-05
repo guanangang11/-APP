@@ -472,7 +472,13 @@ namespace ChuanYue.App
 
         void ShowResult()
         {
-            Panels.ShowSettlement(gameObject, _game.GetSettlement(),
+            var r = _game.GetSettlement();
+            // 人类赢了（胡牌或豆子净增）才播胜利长 BGM；输了继续牌桌 BGM。
+            // 结算面板的“再来一局 / 回大厅”会重载场景，场景 BGM 随之切回。
+            if (r != null && r.seats != null && r.seats.Length > 0
+                && (r.seats[0].isHu || r.seats[0].beansDelta > 0))
+                AudioManager.PlayBgmWinLong();
+            Panels.ShowSettlement(gameObject, r,
                 () => { SceneManager.LoadScene("Table"); },
                 () => { SceneManager.LoadScene("Hall"); });
             // 结算后豆子不足（低于一局底分 5 倍 = 1000万）时提示充值，只弹一次。
@@ -494,6 +500,11 @@ namespace ChuanYue.App
         {
             if (_onlineResultShown) return;
             _onlineResultShown = true;
+            // 人类赢了（胡牌或豆子净增）才播胜利长 BGM；输了继续牌桌 BGM。
+            // 结算面板的“再来一局 / 回大厅”会重载场景，场景 BGM 随之切回。
+            if (r != null && r.seats != null && r.seats.Length > 0
+                && (r.seats[0].isHu || r.seats[0].beansDelta > 0))
+                AudioManager.PlayBgmWinLong();
             Panels.ShowSettlement(gameObject, r,
                 () => { SceneManager.LoadScene("Table"); },
                 () => { SceneManager.LoadScene("Hall"); });

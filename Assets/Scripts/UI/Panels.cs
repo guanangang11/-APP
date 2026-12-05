@@ -142,24 +142,65 @@ namespace ChuanYue.App
             Body(box, "本周豆王榜（人机榜单，每日刷新）：\n1. 川妹子  128400 亿\n2. 老茶客  96200 亿\n3. 幺鸡哥  87100 亿\n4. 你  " + BeansFormat.Format(new ProfileStore().Beans) + " 豆");
         }
 
+        /// <summary>Settings: sound / music / night mode toggles plus
+        /// background selectors (lobby panorama 4, table cloth 4). Every
+        /// tap saves immediately and closes the panel (same pattern as the
+        /// old toggles); background choices apply to the live scene at
+        /// once and are remembered for the next visit. The selected
+        /// option is gold with a ✓, the others blue.</summary>
         public static void ShowSettings(GameObject parent)
         {
             var box = OpenPanel(parent, "设置");
-            Body(box, "音效 / 音乐 / 震动开关，点击即生效并保存。");
+            var hint = UiFactory.MakeText(box, "TxtHint", "音效 / 音乐 / 深夜模式 / 背景，点击即生效并保存。", 26, Palette.Ink);
+            UiFactory.Place(hint.GetComponent<RectTransform>(), 0, 250, 1100, 50);
             var sfx = UiFactory.MakeButton(box, "BtnSfx", "音效：" + (PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? "开" : "关"), Palette.BlueBtn, () => {
-                int v = PlayerPrefs.GetInt("cy_sfx", 1) == 1 ? 0 : 1;
-                PlayerPrefs.SetInt("cy_sfx", v); PlayerPrefs.Save();
-                // No audio sources in the game yet, so there is no volume to apply;
-                // the preference is saved and will drive real audio when it is added.
+                bool on = PlayerPrefs.GetInt("cy_sfx", 1) != 1;
+                AudioManager.SetSfxEnabled(on);
                 Object.Destroy(box.transform.parent.gameObject);
             });
-            UiFactory.Place(sfx.GetComponent<RectTransform>(), -200, -220, 220, 80);
+            UiFactory.Place(sfx.GetComponent<RectTransform>(), -300, 170, 220, 70);
             var music = UiFactory.MakeButton(box, "BtnMusic", "音乐：" + (PlayerPrefs.GetInt("cy_music", 1) == 1 ? "开" : "关"), Palette.BlueBtn, () => {
-                int v = PlayerPrefs.GetInt("cy_music", 1) == 1 ? 0 : 1;
-                PlayerPrefs.SetInt("cy_music", v); PlayerPrefs.Save();
+                bool on = PlayerPrefs.GetInt("cy_music", 1) != 1;
+                AudioManager.SetBgmEnabled(on);
                 Object.Destroy(box.transform.parent.gameObject);
             });
-            UiFactory.Place(music.GetComponent<RectTransform>(), 200, -220, 220, 80);
+            UiFactory.Place(music.GetComponent<RectTransform>(), 0, 170, 220, 70);
+            var night = UiFactory.MakeButton(box, "BtnNight", "深夜模式：" + (BackgroundPrefs.NightMode ? "开" : "关"), Palette.BlueBtn, () => {
+                BackgroundPrefs.SetNightMode(!BackgroundPrefs.NightMode);
+                BackgroundPrefs.PlaySceneBgm();
+                Object.Destroy(box.transform.parent.gameObject);
+            });
+            UiFactory.Place(night.GetComponent<RectTransform>(), 300, 170, 220, 70);
+            var panoCap = UiFactory.MakeText(box, "TxtPanoCap", "大厅全景", 28, Palette.Ink);
+            UiFactory.Place(panoCap.GetComponent<RectTransform>(), 0, 80, 300, 50);
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i;
+                string label = BackgroundPrefs.LobbyBgNames[i] + (BackgroundPrefs.LobbyBgIndex == i ? " ✓" : "");
+                var b = UiFactory.MakeButton(box, "BtnPano_" + i, label,
+                    BackgroundPrefs.LobbyBgIndex == i ? Palette.GoldBtn : Palette.BlueBtn, () => {
+                    BackgroundPrefs.SetLobbyBg(idx);
+                    BackgroundPrefs.ApplyLobbyPanorama();
+                    Object.Destroy(box.transform.parent.gameObject);
+                });
+                UiFactory.Place(b.GetComponent<RectTransform>(), -450 + idx * 300, 20, 260, 60);
+            }
+            var clothCap = UiFactory.MakeText(box, "TxtClothCap", "牌桌桌布", 28, Palette.Ink);
+            UiFactory.Place(clothCap.GetComponent<RectTransform>(), 0, -80, 300, 50);
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i;
+                string label = BackgroundPrefs.TableClothNames[i] + (BackgroundPrefs.TableClothIndex == i ? " ✓" : "");
+                var b = UiFactory.MakeButton(box, "BtnCloth_" + i, label,
+                    BackgroundPrefs.TableClothIndex == i ? Palette.GoldBtn : Palette.BlueBtn, () => {
+                    BackgroundPrefs.SetTableCloth(idx);
+                    BackgroundPrefs.ApplyTableCloth();
+                    Object.Destroy(box.transform.parent.gameObject);
+                });
+                UiFactory.Place(b.GetComponent<RectTransform>(), -450 + idx * 300, -140, 260, 60);
+            }
+            var foot = UiFactory.MakeText(box, "TxtFoot", "大厅全景与牌桌桌布立即生效，下次进场默认上次选的。", 24, Palette.Ink);
+            UiFactory.Place(foot.GetComponent<RectTransform>(), 0, -240, 1100, 50);
         }
 
         public static void ShowSupport(GameObject parent)
@@ -183,6 +224,18 @@ namespace ChuanYue.App
         public static void ShowModeSelect(GameObject parent, System.Action<string> start)
         {
             var box = OpenPanel(parent, "更多玩法");
+            // Round-3 cloud background for the mode-select panel; a
+            // missing file keeps the default panel background.
+            var cloudBg = BackgroundArt.GenericBg(0);
+            if (cloudBg != null)
+            {
+                var img = box.GetComponent<Image>();
+                if (img != null)
+                {
+                    img.sprite = cloudBg;
+                    img.color = Color.white;
+                }
+            }
             string[] modes = { "血战到底", "红中血流", "二人麻将", "好友房" };
             for (int i = 0; i < modes.Length; i++)
             {
