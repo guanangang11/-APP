@@ -177,6 +177,21 @@ namespace ChuanYue.App
         public static void PlayBgmWinLong() => Instance?.PlayBgm(BgmWinLong, 0.5f);
         public static void PlayBgmNightLong() => Instance?.PlayBgm(BgmNightLong, 0.35f);
 
+        // ---- long background music, batch 2 (gen_bgm2.py, 8-10 min each, OGG) ----
+        public const string BgmLobby2Cheerful = "bgm_lobby2_cheerful";
+        public const string BgmTable2Tense = "bgm_table2_tense";
+        public const string BgmFestival = "bgm_festival";
+        public const string BgmRainNight = "bgm_rain_night";
+        public const string BgmTeahouse = "bgm_teahouse";
+        public const string BgmMatchFocus = "bgm_match_focus";
+
+        public static void PlayBgmLobby2Cheerful() => Instance?.PlayBgm(BgmLobby2Cheerful, 0.5f);
+        public static void PlayBgmTable2Tense() => Instance?.PlayBgm(BgmTable2Tense, 0.4f);
+        public static void PlayBgmFestival() => Instance?.PlayBgm(BgmFestival, 0.5f);
+        public static void PlayBgmRainNight() => Instance?.PlayBgm(BgmRainNight, 0.35f);
+        public static void PlayBgmTeahouse() => Instance?.PlayBgm(BgmTeahouse, 0.45f);
+        public static void PlayBgmMatchFocus() => Instance?.PlayBgm(BgmMatchFocus, 0.4f);
+
         public static void StopBgm()
         {
             var m = Instance;
